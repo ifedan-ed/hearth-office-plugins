@@ -22,7 +22,15 @@
 	let listening = null;  // the run listening now: { done, cancel }
 	let typing = Promise.resolve();
 
-	function say(name, data) { if (panel) panel.say(name, data); }
+	// shown is what the panel shows, kept here so a panel whose page is
+	// still loading gets it when ready: a refused microphone answers
+	// before the page is up, and its reason was lost ("Stopped" alone).
+	const shown = { onState: 'idle', onProblem: '' };
+
+	function say(name, data) {
+		if (name in shown) shown[name] = data;
+		if (panel) panel.say(name, data);
+	}
 
 	function method(name, args) {
 		return new Promise(function (resolve) { window.Asc.plugin.executeMethod(name, args || [], resolve); });
@@ -69,7 +77,7 @@
 		if (panel) return;
 		panel = window.HearthPanel.open({
 			description: 'Speech input', size: [280, 220],
-			ready: function () { say('onState', listening ? 'listening' : 'idle'); },
+			ready: function () { Object.keys(shown).forEach(function (name) { say(name, shown[name]); }); },
 			events: { onStop: stop },
 			closed: function () {
 				panel = null;
@@ -83,6 +91,7 @@
 	function start() {
 		openPanel();
 		setButton(true);
+		say('onProblem', '');
 		say('onState', 'starting');
 		const run = { cancel: new AbortController(), done: null };
 		listening = run;

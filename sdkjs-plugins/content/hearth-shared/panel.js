@@ -83,10 +83,15 @@
 		return handle;
 	}
 
-	// page is the panel page's half: Escape anywhere in the panel closes
-	// it, unless something in the panel used the key first (a field that
-	// clears itself, a menu that closes: they call preventDefault).
+	// page is the panel page's half, called at the end of its body: Escape
+	// anywhere in the panel closes it, unless something in the panel used
+	// the key first (a field that clears itself, a menu that closes: they
+	// call preventDefault).
 	function page() {
+		// A click on the panel's blank space keeps the keyboard in the panel
+		// (Firefox left it with the editor, so Escape went there): the body
+		// takes focus, though not by Tab.
+		if (document.body) document.body.tabIndex = -1;
 		document.addEventListener('keydown', function (e) {
 			if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
 			e.preventDefault();
