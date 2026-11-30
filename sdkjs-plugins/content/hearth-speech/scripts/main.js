@@ -8,7 +8,9 @@
 // every other microphone in Hearth; this add-in only types the words at
 // the cursor, each piece as it is final, joined to the text before it as
 // Dictate joins everywhere (a space, a capital at a sentence's start).
-// A small panel shows the words still being heard and Stop.
+// A small panel shows the words still being heard and Stop. Closing the
+// panel (its ✕, Escape) cancels at once: the microphone is let go and
+// words still being recognised are dropped, not typed after the close.
 (function (window) {
 	'use strict';
 
@@ -16,12 +18,11 @@
 	const bridge = window.HearthBridge.create('speech');
 
 	let editor = '';
-	let panel = null;
-	let panelReady = false;
-	let listening = null;  // the listen request's promise, while on
+	let panel = null;      // the panel's handle (HearthPanel), while open
+	let listening = null;  // the run listening now: { done, cancel }
 	let typing = Promise.resolve();
 
-	function say(name, data) { if (panel && panelReady) panel.command(name, data); }
+	function say(name, data) { if (panel) panel.say(name, data); }
 
 	function method(name, args) {
 		return new Promise(function (resolve) { window.Asc.plugin.executeMethod(name, args || [], resolve); });
@@ -46,12 +47,15 @@
 		});
 	}
 
-	// type puts one piece's words in at the cursor, after the words before.
-	function type(text) {
+	// type puts one piece's words in at the cursor, after the words before;
+	// none once their run was cancelled (the panel closed while they were
+	// on their way).
+	function type(run, text) {
 		typing = typing.then(async function () {
+			if (run.cancel.signal.aborted) return;
 			const before = await textBefore();
 			const joined = await bridge.ask('join', { before: before, text: text });
-			if (joined) await method('PasteText', [joined]);
+			if (joined && !run.cancel.signal.aborted) await method('PasteText', [joined]);
 		}).catch(function (e) { say('onProblem', e.message); });
 	}
 
@@ -63,19 +67,14 @@
 
 	function openPanel() {
 		if (panel) return;
-		panel = new window.Asc.PluginWindow();
-		panel.attachEvent('onPanelReady', function () { panelReady = true; say('onState', listening ? 'listening' : 'idle'); });
-		panel.attachEvent('onStop', stop);
-		panel.attachEvent('onWindowClose', function () {
-			stop();
-			panel.close();
-			panel = null;
-			panelReady = false;
-		});
-		panel.show({
-			url: 'panel.html', description: 'Speech input', isVisual: true, isModal: false,
-			buttons: [], type: 'panelRight', dockedPlace: 'panelRight', isCanDocked: true,
-			EditorsSupport: ['word', 'cell', 'slide'], size: [280, 220],
+		panel = window.HearthPanel.open({
+			description: 'Speech input', size: [280, 220],
+			ready: function () { say('onState', listening ? 'listening' : 'idle'); },
+			events: { onStop: stop },
+			closed: function () {
+				panel = null;
+				cancel();
+			},
 		});
 	}
 
@@ -85,16 +84,25 @@
 		openPanel();
 		setButton(true);
 		say('onState', 'starting');
-		listening = bridge.request('listen', {}, {
+		const run = { cancel: new AbortController(), done: null };
+		listening = run;
+		run.done = bridge.request('listen', {}, {
 			// Quiet is allowed: the wait is renewed by every piece.
 			timeoutMs: 30 * 60 * 1000,
+			signal: run.cancel.signal,
 			onPart: function (p) {
 				if (p.listening) say('onState', 'listening');
 				if (typeof p.interim === 'string') say('onInterim', p.interim);
-				if (p.final) type(p.final);
+				if (p.final) type(run, p.final);
 			},
 		});
-		listening.then(function () { say('onState', 'idle'); }, function (e) { say('onProblem', e.message); }).finally(function () {
+		run.done.then(function () { say('onState', 'idle'); }, function (e) {
+			if (e.name !== 'AbortError') say('onProblem', e.message);
+			say('onState', 'idle');
+		}).finally(function () {
+			// A cancelled run has already let go (cancel); a later run may
+			// be listening by now.
+			if (listening !== run) return;
 			listening = null;
 			setButton(false);
 			say('onInterim', '');
@@ -106,6 +114,16 @@
 		if (!listening) return;
 		say('onState', 'stopping');
 		bridge.ask('stop', {}).catch(function () {});
+	}
+
+	// cancel ends listening at once (the panel was closed): Hearth lets go
+	// of the microphone and drops the words not yet recognised.
+	function cancel() {
+		const run = listening;
+		if (!run) return;
+		listening = null;
+		run.cancel.abort();
+		setButton(false);
 	}
 
 	window.Asc.plugin.init = function () {
@@ -126,5 +144,4 @@
 		window.Asc.plugin.onThemeChangedBase(theme);
 		say('onThemeChanged', theme);
 	};
-	window.Asc.plugin.button = function () {};
 })(window);

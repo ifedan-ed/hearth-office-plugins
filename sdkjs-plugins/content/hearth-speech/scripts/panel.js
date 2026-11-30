@@ -19,4 +19,5 @@
 		window.Asc.plugin.sendToPlugin('onPanelReady');
 	};
 	el('stop').addEventListener('click', function () { window.Asc.plugin.sendToPlugin('onStop'); });
+	window.HearthPanel.page();
 })();

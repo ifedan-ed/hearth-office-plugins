@@ -85,4 +85,5 @@
 		try { window.localStorage.setItem(PACK_KEY, el('pack').value); } catch (e) { /* kept nowhere */ }
 		show(el('word').value.trim());
 	});
+	window.HearthPanel.page();
 })(window, document);

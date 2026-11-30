@@ -25,15 +25,14 @@
 	let options = {};
 	let loaded = null;
 	let bridge = null;
-	let panel = null;
-	let panelReady = false;
+	let panel = null;      // the side panel's handle (HearthPanel), while open
 	let paragraphs = [];   // the texts checked, as they are now
 	let findings = [];     // { id, paragraph, offset, length, text, message, short, kind, replacements }
 	let selectionText = ''; // outside text documents: the selection checked
 	let fixes = [];        // outside text documents: the fixes chosen
 	let checking = null;   // AbortController of the check running
 
-	function say(name, data) { if (panel && panelReady) panel.command(name, data); }
+	function say(name, data) { if (panel) panel.say(name, data); }
 
 	function load() {
 		if (loaded) return loaded;
@@ -89,32 +88,29 @@
 	async function openPanel() {
 		if (panel) return;
 		load().catch(function () {});
-		panel = new window.Asc.PluginWindow();
-		panel.attachEvent('onPanelReady', async function () {
-			panelReady = true;
-			try {
-				await load();
-				say('onSetup', { editor: editor });
-				const langs = await bridge.ask('languages', {});
-				say('onLanguages', langs);
-			} catch (e) {
-				say('onProblem', e.message);
-			}
-		});
-		panel.attachEvent('onCheck', check);
-		panel.attachEvent('onFix', fix);
-		panel.attachEvent('onIgnore', function (id) { findings = findings.filter(function (f) { return f.id !== id; }); });
-		panel.attachEvent('onApplySelection', applySelection);
-		panel.attachEvent('onWindowClose', function () {
-			if (checking) checking.abort();
-			panel.close();
-			panel = null;
-			panelReady = false;
-		});
-		panel.show({
-			url: 'panel.html', description: 'Spelling and grammar', isVisual: true, isModal: false,
-			buttons: [], type: 'panelRight', dockedPlace: 'panelRight', isCanDocked: true,
-			EditorsSupport: ['word', 'cell', 'slide'], size: [320, 520],
+		panel = window.HearthPanel.open({
+			description: 'Spelling and grammar', size: [320, 520],
+			ready: async function () {
+				try {
+					await load();
+					say('onSetup', { editor: editor });
+					const langs = await bridge.ask('languages', {});
+					say('onLanguages', langs);
+				} catch (e) {
+					say('onProblem', e.message);
+				}
+			},
+			events: {
+				onCheck: check,
+				onFix: fix,
+				onIgnore: function (id) { findings = findings.filter(function (f) { return f.id !== id; }); },
+				onApplySelection: applySelection,
+			},
+			// Closed (its ✕, Escape): the check running stops.
+			closed: function () {
+				panel = null;
+				if (checking) checking.abort();
+			},
 		});
 	}
 
@@ -211,5 +207,4 @@
 		window.Asc.plugin.onThemeChangedBase(theme);
 		say('onThemeChanged', theme);
 	};
-	window.Asc.plugin.button = function () {};
 })(window);

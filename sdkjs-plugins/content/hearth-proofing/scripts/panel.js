@@ -94,4 +94,5 @@
 	el('language').addEventListener('change', function () {
 		try { window.localStorage.setItem(LANG_KEY, el('language').value); } catch (e) { /* kept nowhere */ }
 	});
+	window.HearthPanel.page();
 })(window, document);

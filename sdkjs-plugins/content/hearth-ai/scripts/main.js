@@ -43,8 +43,7 @@
 	let editor = '';       // 'word', 'cell' or 'slide'
 	let options = {};      // the host's plugin options
 	let loaded = null;     // the promise of the lazy scripts
-	let panel = null;      // the side panel window, while it is open
-	let panelReady = false;
+	let panel = null;      // the side panel's handle (HearthPanel), while open
 	let wanted = null;     // the view to show once the panel has loaded
 	let running = null;    // AbortController of the request in flight
 	let chatId = 0;        // the chat beside this document (0: none yet)
@@ -72,7 +71,7 @@
 
 	// say sends a message to the panel.
 	function say(name, data) {
-		if (panel && panelReady) panel.command(name, data);
+		if (panel) panel.say(name, data);
 	}
 
 	// The tasks as the panel needs them: no functions, only what it shows.
@@ -87,34 +86,27 @@
 		if (panel) { say('onView', view); return; }
 		// The scripts load while the panel's page does.
 		load().catch(function () {});
-		panel = new window.Asc.PluginWindow();
-		panel.attachEvent('onPanelReady', async function () {
-			panelReady = true;
-			try {
-				const AI = await load();
-				say('onSetup', { editor: editor, tasks: taskList(AI), view: wanted, ready: AI.hearth.ready(), origin: options.hearthOrigin || '' });
-				AI.hearth.models().then(function (m) { say('onModels', m); }, function (e) { say('onModels', { models: [], model: '', chat: false, problem: e.message }); });
-			} catch (error) {
-				problem(error);
-			}
+		panel = window.HearthPanel.open({
+			description: 'AI Tools', size: [360, 560],
+			ready: setup,
+			events: { onRun: run, onAsk: ask, onDecide: decide, onNewChat: function () { stop(); chatId = 0; }, onStop: stop, onUse: use },
+			// Closed (its ✕, Escape): the answer being written stops.
+			closed: function () {
+				panel = null;
+				stop();
+			},
 		});
-		panel.attachEvent('onRun', run);
-		panel.attachEvent('onAsk', ask);
-		panel.attachEvent('onDecide', decide);
-		panel.attachEvent('onNewChat', function () { stop(); chatId = 0; });
-		panel.attachEvent('onStop', stop);
-		panel.attachEvent('onUse', use);
-		panel.attachEvent('onWindowClose', function () {
-			stop();
-			panel.close();
-			panel = null;
-			panelReady = false;
-		});
-		panel.show({
-			url: 'panel.html', description: 'AI Tools', isVisual: true, isModal: false,
-			buttons: [], type: 'panelRight', dockedPlace: 'panelRight', isCanDocked: true,
-			EditorsSupport: ['word', 'cell', 'slide'], size: [360, 560],
-		});
+	}
+
+	// setup fills the panel once its page is ready.
+	async function setup() {
+		try {
+			const AI = await load();
+			say('onSetup', { editor: editor, tasks: taskList(AI), view: wanted, ready: AI.hearth.ready(), origin: options.hearthOrigin || '' });
+			AI.hearth.models().then(function (m) { say('onModels', m); }, function (e) { say('onModels', { models: [], model: '', chat: false, problem: e.message }); });
+		} catch (error) {
+			problem(error);
+		}
 	}
 
 	function stop() {
@@ -259,5 +251,4 @@
 		say('onThemeChanged', theme);
 	};
 
-	window.Asc.plugin.button = function () {};
 })(window);

@@ -13,12 +13,11 @@
 	const MENU = 'hearth_thesaurus_menu';
 
 	let editor = '';
-	let panel = null;
-	let panelReady = false;
+	let panel = null;      // the side panel's handle (HearthPanel), while open
 	let word = '';          // the word the panel was opened on
 	let fromSelection = false;
 
-	function say(name, data) { if (panel && panelReady) panel.command(name, data); }
+	function say(name, data) { if (panel) panel.say(name, data); }
 
 	function method(name, args) {
 		return new Promise(function (resolve) { window.Asc.plugin.executeMethod(name, args || [], resolve); });
@@ -39,18 +38,11 @@
 		word = c.word;
 		fromSelection = c.selection;
 		if (panel) { say('onWord', word); return; }
-		panel = new window.Asc.PluginWindow();
-		panel.attachEvent('onPanelReady', function () { panelReady = true; say('onWord', word); });
-		panel.attachEvent('onPick', pick);
-		panel.attachEvent('onWindowClose', function () {
-			panel.close();
-			panel = null;
-			panelReady = false;
-		});
-		panel.show({
-			url: 'panel.html', description: 'Thesaurus', isVisual: true, isModal: false,
-			buttons: [], type: 'panelRight', dockedPlace: 'panelRight', isCanDocked: true,
-			EditorsSupport: ['word', 'cell', 'slide'], size: [300, 480],
+		panel = window.HearthPanel.open({
+			description: 'Thesaurus', size: [300, 480],
+			ready: function () { say('onWord', word); },
+			events: { onPick: pick },
+			closed: function () { panel = null; },
 		});
 	}
 
@@ -85,5 +77,4 @@
 		window.Asc.plugin.onThemeChangedBase(theme);
 		say('onThemeChanged', theme);
 	};
-	window.Asc.plugin.button = function () {};
 })(window);

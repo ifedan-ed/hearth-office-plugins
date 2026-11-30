@@ -385,4 +385,5 @@
 	el('question').addEventListener('keydown', function (event) {
 		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); ask(); }
 	});
+	window.HearthPanel.page();
 })(window, document);

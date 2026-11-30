@@ -13,14 +13,13 @@
 	const R = window.HearthRefs;
 	const TAB = 'hearth_references';
 
-	let panel = null;
-	let panelReady = false;
+	let panel = null;      // the side panel's handle (HearthPanel), while open
 	let wanted = 'cite';
 	let busy = Promise.resolve();
 	let odt = false;
 
 	function say(name, data) {
-		if (panel && panelReady) panel.command(name, data);
+		if (panel) panel.say(name, data);
 	}
 
 	// serial runs document changes one after another.
@@ -74,56 +73,51 @@
 			serial(async function () { say('onMode', { mode: mode, current: await currentCitation() }); });
 			return;
 		}
-		panel = new window.Asc.PluginWindow();
-		panel.attachEvent('onPanelReady', function () {
-			panelReady = true;
-			serial(setup);
-		});
-		panel.attachEvent('onInsert', function (items) {
-			serial(async function () {
-				await R.citations.insertCitation(items);
-				// The keyboard goes back to the document before the panel
-				// says it is done, so typing on at once lands in the text.
-				await R.doc.focus();
-				say('onDone', 'inserted');
-				say('onDocument', await documentCitations());
-			});
-		});
-		panel.attachEvent('onEdit', function (x) {
-			serial(async function () {
-				const all = await R.doc.fields();
-				const f = all.find(function (y) { return y.id === x.id; });
-				if (!f) return;
-				await R.citations.editCitation(f.id, f.value, x.items);
-				// The keyboard goes back to the document before the panel
-				// says it is done, so typing on at once lands in the text.
-				await R.doc.focus();
-				say('onDone', 'edited');
-				say('onDocument', await documentCitations());
-			});
-		});
-		panel.attachEvent('onSelect', function (id) { serial(function () { return R.doc.select(id); }); });
-		panel.attachEvent('onStyle', function (styleID) {
-			serial(async function () {
-				const st = await R.citations.style();
-				await R.citations.setStyle(styleID, true, st.session);
-				await R.citations.refresh();
-				say('onDone', 'styled');
-				say('onDocument', await documentCitations());
-			});
-		});
-		panel.attachEvent('onRefresh', function () { serial(refresh); });
-		// Turning every citation into plain text: offered in the panel, where
-		// the person confirms it.
-		panel.attachEvent('onUnlink', function () { serial(unlink); });
-		panel.attachEvent('onWindowClose', function () {
-			panel.close();
-			panel = null;
-			panelReady = false;
-		});
-		panel.show({
-			url: 'panel.html', description: 'References', isVisual: true, isModal: false, buttons: [],
-			type: 'panelRight', dockedPlace: 'panelRight', isCanDocked: true, EditorsSupport: ['word'], size: [360, 560],
+		panel = window.HearthPanel.open({
+			description: 'References', size: [360, 560], editors: ['word'],
+			ready: function () { serial(setup); },
+			events: {
+				onInsert: function (items) {
+					serial(async function () {
+						await R.citations.insertCitation(items);
+						// The keyboard goes back to the document before the panel
+						// says it is done, so typing on at once lands in the text.
+						await R.doc.focus();
+						say('onDone', 'inserted');
+						say('onDocument', await documentCitations());
+					});
+				},
+				onEdit: function (x) {
+					serial(async function () {
+						const all = await R.doc.fields();
+						const f = all.find(function (y) { return y.id === x.id; });
+						if (!f) return;
+						await R.citations.editCitation(f.id, f.value, x.items);
+						// The keyboard goes back to the document before the panel
+						// says it is done, so typing on at once lands in the text.
+						await R.doc.focus();
+						say('onDone', 'edited');
+						say('onDocument', await documentCitations());
+					});
+				},
+				onSelect: function (id) { serial(function () { return R.doc.select(id); }); },
+				onStyle: function (styleID) {
+					serial(async function () {
+						const st = await R.citations.style();
+						await R.citations.setStyle(styleID, true, st.session);
+						await R.citations.refresh();
+						say('onDone', 'styled');
+						say('onDocument', await documentCitations());
+					});
+				},
+				onRefresh: function () { serial(refresh); },
+				// Turning every citation into plain text: offered in the panel,
+				// where the person confirms it.
+				onUnlink: function () { serial(unlink); },
+			},
+			// Closed (its ✕, Escape): a change already started finishes, as
+			// the person asked for it; nothing more is sent to the panel.
+			closed: function () { panel = null; },
 		});
 	}
 
@@ -189,5 +183,4 @@
 		say('onThemeChanged', theme);
 	};
 
-	window.Asc.plugin.button = function () {};
 })(window);

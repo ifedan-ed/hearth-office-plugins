@@ -335,4 +335,5 @@
 		}
 	});
 	window.Asc.plugin.attachEvent('onThemeChanged', function (theme) { window.Asc.plugin.onThemeChangedBase(theme); });
+	window.HearthPanel.page();
 })(window, document);
