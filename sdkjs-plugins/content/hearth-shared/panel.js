@@ -21,22 +21,16 @@
 
 	// The panels open now, by window id, for the ✕'s press to find.
 	const open = {};
-	let pressHooked = false;
 
-	// hookPress takes over the background page's Asc.plugin.button once:
-	// -1 for one of our panels closes it; -1 with no window is the editor
-	// closing the add-in itself, answered as the SDK does when an add-in
-	// has no button handler. Nothing else reaches it (the add-ins' panels
-	// have no buttons of the editor's own).
-	function hookPress() {
-		if (pressHooked) return;
-		pressHooked = true;
-		window.Asc.plugin.button = function (id, windowId) {
-			if (Number(id) !== -1) return;
-			if (!windowId) window.Asc.plugin.executeCommand('close', '');
-			else if (open[windowId]) open[windowId].close();
-		};
-	}
+	// The add-in's button handler, set as this file loads: -1 for one of
+	// our panels closes it. Anything else is ignored, as the add-ins did
+	// before: -1 with no window is the editor asking the add-in itself to
+	// close (on a phone, around its formatting sheet), and the SDK's own
+	// answer when an add-in has no handler, closing it, cost the phone
+	// editor its bold in a document (Hearth's office-phone.spec).
+	window.Asc.plugin.button = function (id, windowId) {
+		if (Number(id) === -1 && windowId && open[windowId]) open[windowId].close();
+	};
 
 	// open shows a panel at the editor's right and returns its handle:
 	//   settings  url, description, size, editors (the editor kinds)
@@ -48,7 +42,6 @@
 	// The handle: say(name, data) sends to the panel page once it is
 	// ready (dropped before and after), close() closes it, isOpen().
 	function open_(o) {
-		hookPress();
 		const win = new window.Asc.PluginWindow();
 		let ready = false;
 		let shut = false;

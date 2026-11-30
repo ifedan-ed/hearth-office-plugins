@@ -74,7 +74,7 @@ test('the add-in\'s own stop failing still closes the panel', () => {
   assert.equal(h.isOpen(), false)
 })
 
-test('two panels close each by its own window; -1 with no window closes the add-in, other presses do nothing', () => {
+test('two panels close each by its own window; other presses, -1 with no window too, do nothing', () => {
   const { w, calls, plugin } = background()
   const shut = []
   w.HearthPanel.open({ description: 'a', closed: () => shut.push('a') })
@@ -84,8 +84,9 @@ test('two panels close each by its own window; -1 with no window closes the add-
   plugin.button(0, opened(calls, 0)[1])
   plugin.button(-1, 'unknown')
   assert.deepEqual(shut, ['b'])
+  const before = calls.length
   plugin.button(-1)
-  assert.deepEqual(calls.at(-1), ['command', 'close'])
+  assert.equal(calls.length, before)
 })
 
 test('the panel page sends onClose on Escape, unless the key was used', () => {
