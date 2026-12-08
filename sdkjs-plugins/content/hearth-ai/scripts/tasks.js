@@ -244,9 +244,15 @@
 			build: function (ctx, instruction) {
 				const notes = instruction || ctx.selection;
 				if (!notes) return { problem: 'Type or paste the notes first.' };
+				// Text selected on a slide is on the deck already: told only
+				// "do not repeat slides the deck already has", a model made
+				// nothing of it ({"slides":[]}), so the selection is named as
+				// the notes to work from.
+				const fromSlide = !instruction;
 				return {
 					system: RULES +
-						'\nTurn the notes into presentation slides. One idea per slide. A title of at most eight words; two to five bullets of at most fourteen words each, written as statements, not as copied sentences; speaker notes of one to three sentences that say what the bullets leave out. Keep the order of the notes. Do not add a title slide or a closing slide unless the notes ask for one. Do not repeat slides the deck already has.' +
+						'\nTurn the notes into presentation slides. One idea per slide. A title of at most eight words; two to five bullets of at most fourteen words each, written as statements, not as copied sentences; speaker notes of one to three sentences that say what the bullets leave out. Keep the order of the notes. Do not add a title slide or a closing slide unless the notes ask for one. Do not repeat what other slides of the deck already say.' +
+						(fromSlide ? '\nThe notes are text selected on the open slide: make new slides from them even though that slide holds them. However short they are, make at least one slide.' : '') +
 						'\nReply with JSON only, in exactly this shape: {"slides":[{"title":"","bullets":[""],"notes":""}]}',
 					user: [describe(ctx, false), tag('notes', notes)].join('\n\n'),
 				};
@@ -275,24 +281,101 @@
 		return LIST.find(function (task) { return task.id === id; }) || null;
 	}
 
-	// parseSlides reads the model's JSON answer for "Notes to slides". Models
-	// sometimes wrap JSON in a code fence or a sentence, so the outermost
-	// braces are taken; anything that is not a list of titled slides is
-	// refused rather than guessed at.
+	// parseSlides reads the model's answer for "Notes to slides": the slides
+	// (title, bullets, notes), [] when the model made none, or null when
+	// the answer holds no slides at all (main.js then shows the model's own
+	// words). Models wrap the JSON in a code fence or a sentence, answer
+	// with the bare list or one slide, name the fields their own way, write
+	// bullets as lines, leave a trailing comma or a raw line break inside a
+	// string: each JSON value in the answer is tried, in order, after those
+	// slips are mended, and the first that holds slides wins.
 	function parseSlides(answer) {
-		const start = answer.indexOf('{'), end = answer.lastIndexOf('}');
-		if (start < 0 || end <= start) return null;
-		let data;
-		try { data = JSON.parse(answer.slice(start, end + 1)); } catch (e) { return null; }
-		if (!data || !Array.isArray(data.slides)) return null;
-		const slides = data.slides.map(function (s) {
-			return {
-				title: String((s && s.title) || '').trim(),
-				bullets: Array.isArray(s && s.bullets) ? s.bullets.map(function (b) { return String(b).trim(); }).filter(Boolean) : [],
-				notes: String((s && s.notes) || '').trim(),
-			};
-		}).filter(function (s) { return s.title || s.bullets.length; });
-		return slides.length ? slides : null;
+		const text = String(answer || '').replace(/```[a-z]*\n?/gi, '');
+		let found = null;
+		for (const raw of jsonValues(text)) {
+			const data = parseLoose(raw);
+			const list = slideList(data);
+			if (list === null) continue;
+			found = list.map(slideOf).filter(function (s) { return s.title || s.bullets.length; });
+			if (found.length) return found;
+		}
+		return found;
+	}
+
+	// slideList finds the list of slides in a parsed value, or null.
+	function slideList(data) {
+		if (Array.isArray(data)) return data.every(isObject) ? data : null;
+		if (!isObject(data)) return null;
+		for (const k of Object.keys(data)) {
+			if (/^slides?$/i.test(k) && Array.isArray(data[k])) return data[k];
+		}
+		return pick(data, ['title', 'heading']) !== undefined ? [data] : null;
+	}
+
+	function slideOf(s) {
+		let bullets = pick(s, ['bullets', 'points', 'items', 'body']);
+		if (typeof bullets === 'string') bullets = bullets.split(/\n+/).map(function (b) { return b.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, ''); });
+		return {
+			title: String(pick(s, ['title', 'heading']) || '').trim(),
+			bullets: Array.isArray(bullets) ? bullets.map(function (b) { return String(b).trim(); }).filter(Boolean) : [],
+			notes: String(pick(s, ['notes', 'speaker_notes', 'speakerNotes', 'speaker notes']) || '').trim(),
+		};
+	}
+
+	// pick is the first of names a slide has, ignoring case.
+	function pick(o, names) {
+		if (!isObject(o)) return undefined;
+		const keys = Object.keys(o);
+		for (const n of names) {
+			const k = keys.find(function (x) { return x.toLowerCase() === n.toLowerCase(); });
+			if (k !== undefined) return o[k];
+		}
+		return undefined;
+	}
+
+	function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+
+	// jsonValues lists the outermost {...} and [...] in text, in order, with
+	// strings' brackets and escapes skipped.
+	function jsonValues(text) {
+		const out = [];
+		let depth = 0, start = -1, inString = false, escaped = false;
+		for (let i = 0; i < text.length; i++) {
+			const c = text[i];
+			if (inString) {
+				if (escaped) escaped = false;
+				else if (c === '\\') escaped = true;
+				else if (c === '"') inString = false;
+				continue;
+			}
+			if (c === '"') { if (depth > 0) inString = true; continue; }
+			if (c === '{' || c === '[') { if (depth === 0) start = i; depth++; }
+			else if ((c === '}' || c === ']') && depth > 0) {
+				depth--;
+				if (depth === 0) out.push(text.slice(start, i + 1));
+			}
+		}
+		return out;
+	}
+
+	// parseLoose is JSON.parse, then again with a model's usual slips
+	// mended: trailing commas, and raw line breaks and tabs inside strings.
+	function parseLoose(raw) {
+		try { return JSON.parse(raw); } catch (e) { /* mend below */ }
+		let fixed = '', inString = false, escaped = false;
+		for (const c of raw) {
+			if (inString) {
+				if (escaped) escaped = false;
+				else if (c === '\\') escaped = true;
+				else if (c === '"') inString = false;
+				else if (c === '\n') { fixed += '\\n'; continue; }
+				else if (c === '\r') continue;
+				else if (c === '\t') { fixed += '\\t'; continue; }
+			} else if (c === '"') inString = true;
+			fixed += c;
+		}
+		fixed = fixed.replace(/,(\s*[}\]])/g, '$1');
+		try { return JSON.parse(fixed); } catch (e) { return null; }
 	}
 
 	HearthAI.tasks = { forEditor: forEditor, byId: byId, parseSlides: parseSlides, documentText: documentText };

@@ -114,6 +114,16 @@
 		running = null;
 	}
 
+	// saidInstead is what the panel shows when an answer holds no slides:
+	// the model's own short words (it said why, such as notes it could not
+	// use), else a plain request to try again.
+	function saidInstead(answer) {
+		const words = String(answer || '').replace(/\s+/g, ' ').trim();
+		if (!words) return 'The model gave no answer. Try again.';
+		if (words.length <= 300 && words.indexOf('{') < 0) return words;
+		return 'The answer could not be read as slides. Try again.';
+	}
+
 	// problem tells the panel what went wrong, in words for the person.
 	function problem(error) {
 		if (error && error.name === 'AbortError') return;
@@ -142,7 +152,9 @@
 			if (control.signal.aborted) return;
 			if (streamed) { say('onDone', { text: answer.trim(), model: done.model, selection: !!ctx.selection }); return; }
 			const slides = AI.tasks.parseSlides(answer);
-			if (slides) say('onDone', { slides: slides, model: done.model }); else say('onProblem', 'The answer could not be read as slides. Try again.');
+			if (slides && slides.length) say('onDone', { slides: slides, model: done.model });
+			else if (slides) say('onProblem', 'The model made no slides from these notes. Select more of the slide, or type the notes in the box.');
+			else say('onProblem', saidInstead(answer));
 		} catch (error) {
 			if (!control.signal.aborted) problem(error);
 		} finally {
