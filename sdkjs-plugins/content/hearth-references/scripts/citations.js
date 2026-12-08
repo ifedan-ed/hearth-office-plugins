@@ -102,8 +102,9 @@
 		await refresh();
 	}
 
-	// insertBibliography adds the bibliography at the cursor (one per
-	// document: an existing one is refreshed instead).
+	// insertBibliography adds the bibliography at the cursor, in a
+	// paragraph of its own (one per document: an existing one is refreshed
+	// instead).
 	async function insertBibliography() {
 		const bibs = (await doc().fields()).filter(function (f) { return f.kind === 'bibliography'; });
 		if (bibs.length) {
@@ -111,6 +112,7 @@
 			await doc().select(bibs[0].id);
 			return false;
 		}
+		await doc().paragraphStart();
 		await doc().insert(F().bibliographyValue(''), [{ Runs: [{ Text: ' ' }] }]);
 		await refresh();
 		return true;

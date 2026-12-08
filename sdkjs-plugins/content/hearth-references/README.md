@@ -12,6 +12,9 @@ co-author who uses Zotero in Word or LibreOffice, and the reverse.
 - Edit citation, Bibliography, Refresh, Style (the whole document's),
   Citation list (the document's citation marks; a click selects one; Unlink
   turns them into plain text).
+- The bibliography always goes in a paragraph of its own, as in Word with
+  Zotero: inserted after some words, the paragraph is split there, and the
+  text after the cursor stays a paragraph of its own after it.
 - Fields: `ADDIN ZOTERO_ITEM CSL_CITATION {json}` per citation,
   `ADDIN ZOTERO_BIBL {...} CSL_BIBLIOGRAPHY` for the bibliography, the
   style in the document properties `ZOTERO_PREF_n` (scripts/fields.js).
@@ -28,4 +31,4 @@ co-author who uses Zotero in Word or LibreOffice, and the reverse.
   is not en-EN; with it there the SDK stops after one answer instead of
   two 404s (langs.json, then the language's own file).
 
-Tests (not shipped: dot-folders stay out of the image): `node --test .tests/fields.test.mjs`.
+Tests (not shipped: dot-folders stay out of the image): `node --test .tests/*.test.mjs`.

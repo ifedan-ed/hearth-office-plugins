@@ -56,6 +56,42 @@
 		return f ? f.FieldId : '';
 	}
 
+	// ownParagraph runs inside the editor (callCommand sends its source, so
+	// it uses nothing from this file) and leaves the cursor in an empty
+	// paragraph of its own, where Word and Zotero put a bibliography: never
+	// run on after the text before the cursor, nor into the text after it.
+	// An empty paragraph is used as it is. Otherwise the paragraph is split
+	// at the cursor: at its start the empty first half is used, at its end
+	// the empty second half, and in the middle a second break makes an
+	// empty paragraph between the two halves.
+	function ownParagraph() {
+		const doc = Api.GetDocument();
+		// A paragraph's text ends in its own mark ("\r\n", or "\t" in a
+		// table cell); tabs and line breaks inside count as text, and a
+		// picture or a content control alone makes it not empty.
+		const empty = function (p) {
+			if (!p) return false;
+			const text = p.GetText({ Numbering: false, TabSymbol: ' ', NewLineSeparator: ' ' }).replace(/(\r\n|\t)$/, '');
+			return text === '' && p.GetAllDrawingObjects().length === 0 && p.GetAllContentControls().length === 0;
+		};
+		if (empty(doc.GetCurrentParagraph())) return;
+		doc.InsertParagraphBreak();
+		// The cursor now stands at the start of the second half.
+		if (empty(doc.GetCurrentParagraph().GetPrevious())) {
+			doc.MoveCursorLeft(1, false);
+			return;
+		}
+		if (empty(doc.GetCurrentParagraph())) return;
+		doc.InsertParagraphBreak();
+		doc.MoveCursorLeft(1, false);
+	}
+
+	// paragraphStart puts the cursor in an empty paragraph of its own
+	// (ownParagraph), for a field that is paragraphs of its own.
+	function paragraphStart() {
+		return command(ownParagraph, {}, true);
+	}
+
 	// focus gives the keyboard back to the document. Called as the last
 	// step of an action started in the panel: the click there left the
 	// keyboard in the panel, and anything typed next would be lost.
@@ -116,5 +152,5 @@
 	}
 
 	window.HearthRefs = window.HearthRefs || {};
-	window.HearthRefs.doc = { fields: fields, current: current, insert: insert, focus: focus, update: update, select: select, unlink: unlink, readPrefs: readPrefs, writePrefs: writePrefs };
+	window.HearthRefs.doc = { fields: fields, current: current, insert: insert, paragraphStart: paragraphStart, ownParagraph: ownParagraph, focus: focus, update: update, select: select, unlink: unlink, readPrefs: readPrefs, writePrefs: writePrefs };
 })(window);
