@@ -81,6 +81,7 @@
 	function placeChanged() {
 		const p = browse.place();
 		scope = p && p.narrow ? 'here' : 'all';
+		saveTo = null;
 		if (el('search').value.trim()) search(el('search').value);
 	}
 
@@ -109,7 +110,10 @@
 		const libList = node('ul', 'list');
 		libPart.appendChild(libList);
 		const pmPart = node('section', 'group');
-		pmPart.appendChild(node('h2', '', 'PubMed'));
+		const pmHead = node('div', 'group-head');
+		pmHead.appendChild(node('h2', '', 'PubMed'));
+		pmHead.appendChild(saveToPicker());
+		pmPart.appendChild(pmHead);
 		const pmList = node('ul', 'list');
 		pmList.appendChild(node('li', 'muted', 'Searching…'));
 		pmPart.appendChild(pmList);
@@ -216,11 +220,35 @@
 		ab.textContent = abstracts[e.pmid] || 'PubMed has no abstract for this paper.';
 	}
 
-	// save adds a PubMed paper to the library: the one (and the
-	// collection) being browsed when the person may edit there, else their
-	// own. The row then holds the library's record.
+	// saveTo is where Save puts PubMed papers: chosen in the PubMed
+	// group's Save to list, which starts at the place being browsed (when
+	// the person may edit there; else their own library).
+	let saveTo = null;
+
+	function saveToPicker() {
+		const lab = node('label', 'save-to');
+		lab.appendChild(node('span', '', 'Save to'));
+		const sel = node('select');
+		sel.setAttribute('aria-label', 'Save PubMed papers to');
+		const all = browse.targets();
+		const here = saveTo || browse.saveTarget();
+		all.forEach(function (t, i) {
+			const o = node('option', '', t.label);
+			o.value = String(i);
+			if (here && t.library === here.library && t.collection === (here.collection || 0)) o.selected = true;
+			sel.appendChild(o);
+		});
+		if (!all.length) sel.disabled = true;
+		sel.addEventListener('change', function () { saveTo = all[Number(sel.value)] || null; });
+		saveTo = all[Number(sel.value)] || saveTo;
+		lab.appendChild(sel);
+		return lab;
+	}
+
+	// save adds a PubMed paper to the library and collection chosen in
+	// Save to. The row then holds the library's record.
 	async function save(e, b) {
-		const to = browse.saveTarget();
+		const to = saveTo || browse.saveTarget();
 		b.disabled = true;
 		b.textContent = 'Saving…';
 		problem('');
@@ -314,7 +342,7 @@
 	// read by id, and the document's own citations by their URI (one not
 	// in Hearth keeps the data the document holds).
 	async function complete(entries) {
-		const to = browse.saveTarget();
+		const to = saveTo || browse.saveTarget();
 		const fromPubMed = entries.filter(function (c) { return !c.item && c.pmid && !c.rec; });
 		if (fromPubMed.length) {
 			const added = await bridge.ask('addPubMed', { pmids: fromPubMed.map(function (c) { return c.pmid; }), library: to ? to.library : 0, collection: to ? to.collection : 0 }, 45000);

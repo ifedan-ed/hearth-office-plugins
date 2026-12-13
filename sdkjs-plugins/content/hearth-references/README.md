@@ -16,7 +16,8 @@ co-author who uses Zotero in Word or LibreOffice, and the reverse.
 - Search: the place being browsed (In <collection>) or every library
   (Everywhere), and PubMed in the same box (results marked by where they
   come from, a paper in both shown once). A PubMed paper has Save (into
-  the library or collection being browsed when the person may edit
+  the library or collection chosen in the PubMed group's Save to list,
+  which starts at the place being browsed when the person may edit
   there, else their own library; Saved and the place are shown, or the
   reason it failed) and Abstract (read from PubMed when first opened).
   A PubMed paper inserted without Save is saved the same way first.

@@ -103,3 +103,8 @@ body.grouping .insert-now { display: none; }
 .doc-list li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--panel-border); }
 .doc-list .doc-item { flex: 1; min-width: 0; border-bottom: 0; }
 .doc-list .doc-edit { flex: none; padding: 2px 8px; }
+/* The PubMed group's heading with its Save to list. */
+.group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.group-head h2 { margin: 0; }
+.save-to { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--panel-muted); }
+.save-to select { min-width: 0; max-width: 200px; padding: 2px 4px; font: inherit; color: var(--panel-text); background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 3px; }

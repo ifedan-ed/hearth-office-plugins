@@ -246,6 +246,22 @@
 			if (!l || l.can === 'read') return null;
 			return { library: l.id, collection: place.kind === 'collection' ? place.collection : 0, name: place.kind === 'collection' ? place.name : l.name };
 		},
+		// targets are the places a paper can be saved to: every library the
+		// person may edit and each of its collections, as paths of names.
+		targets: function () {
+			const out = [];
+			(libs || []).forEach(function (l) {
+				if (l.can === 'read') return;
+				out.push({ library: l.id, collection: 0, name: l.name, label: l.name });
+				const byId = {};
+				l.collections.forEach(function (c) { byId[c.id] = c; });
+				const path = function (c) { return (c.parent && byId[c.parent] ? path(byId[c.parent]) + ' / ' : '') + c.name; };
+				l.collections.map(function (c) { return { library: l.id, collection: c.id, name: c.name, label: l.name + ' / ' + path(c) }; })
+					.sort(function (a, b) { return a.label.localeCompare(b.label); })
+					.forEach(function (t) { out.push(t); });
+			});
+			return out;
+		},
 		// reload reads the tree again (its counts changed after a save) and
 		// lists the place again, keeping what is opened.
 		reload: function () { libs = null; return load(); },
