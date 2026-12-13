@@ -51,7 +51,7 @@ h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .sub { color: var(--panel-muted); overflow-wrap: anywhere; }
 .source { align-self: flex-start; margin-top: 2px; padding: 0 6px; border-radius: 8px; background: var(--panel-hover); font-size: 10px; }
 .results .group + .group { margin-top: 10px; }
-.cluster { border: 1px solid var(--panel-border); border-radius: 3px; padding: 8px; position: sticky; bottom: 0; background: var(--panel-bg); }
+.cluster { flex: none; max-height: 45%; overflow: auto; border: 1px solid var(--panel-border); border-radius: 3px; padding: 8px; background: var(--panel-bg); }
 .picked { padding: 6px 0; border-bottom: 1px solid var(--panel-border); }
 .picked .head { display: flex; justify-content: space-between; gap: 6px; }
 .more { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; margin-top: 4px; }
@@ -83,10 +83,12 @@ h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .place.library .label { font-weight: 700; }
 .place.current { background: var(--panel-hover); }
 .place.current .label { font-weight: 700; }
-/* A work's line: its text, then Insert and +, and for a PubMed paper
-   Save and its abstract. */
-.result { flex-wrap: wrap; }
-.result .acts { display: flex; gap: 4px; flex: none; }
+/* A work's line: its text, then its buttons on a line of their own (the
+   panel is narrow: beside the text they squeezed it to a few words a
+   line), and for a PubMed paper its abstract. */
+.result { flex-direction: column; gap: 4px; }
+.result .text { width: 100%; }
+.result .acts { display: flex; gap: 4px; flex: none; align-items: center; }
 .result .acts button { padding: 2px 8px; }
 .result .acts .icon-btn { font-weight: 700; padding: 2px 7px; }
 .result .journal { font-style: italic; }
@@ -103,8 +105,26 @@ body.grouping .insert-now { display: none; }
 .doc-list li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--panel-border); }
 .doc-list .doc-item { flex: 1; min-width: 0; border-bottom: 0; }
 .doc-list .doc-edit { flex: none; padding: 2px 8px; }
+/* The document's citations: the mark (a click finds it) and its Edit. */
+.doc-list li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--panel-border); }
+.doc-list .doc-item { flex: 1; min-width: 0; border-bottom: 0; }
+.doc-list .doc-edit { flex: none; padding: 2px 8px; }
 /* The PubMed group's heading with its Save to list. */
 .group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .group-head h2 { margin: 0; }
 .save-to { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--panel-muted); }
 .save-to select { min-width: 0; max-width: 200px; padding: 2px 4px; font: inherit; color: var(--panel-text); background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 3px; }
+/* The Cite tab: the search box and its scope stay at the top, the
+   citation being gathered at the foot, and only the libraries and results
+   between them scroll, so the citation never covers a row. */
+#view-cite { overflow: hidden; }
+#view-cite > form, #view-cite > .scope { flex: none; }
+.cite-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.browse, .results { flex: none; }
+.places { flex: none; }
+/* Save to, under PubMed's heading. */
+.save-to { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--panel-muted); }
+.save-to select { flex: 1; min-width: 0; padding: 2px 4px; font: inherit; color: var(--panel-text); background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 3px; }
+/* A gathered work's page, prefix and suffix, folded. */
+.fold summary { cursor: pointer; color: var(--panel-muted); margin-top: 2px; }
+.picked .head .title { flex: 1; min-width: 0; }

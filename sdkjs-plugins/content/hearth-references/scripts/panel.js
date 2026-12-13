@@ -110,10 +110,8 @@
 		const libList = node('ul', 'list');
 		libPart.appendChild(libList);
 		const pmPart = node('section', 'group');
-		const pmHead = node('div', 'group-head');
-		pmHead.appendChild(node('h2', '', 'PubMed'));
-		pmHead.appendChild(saveToPicker());
-		pmPart.appendChild(pmHead);
+		pmPart.appendChild(node('h2', '', 'PubMed'));
+		pmPart.appendChild(saveToPicker());
 		const pmList = node('ul', 'list');
 		pmList.appendChild(node('li', 'muted', 'Searching…'));
 		pmPart.appendChild(pmList);
@@ -313,6 +311,12 @@
 			rm.addEventListener('click', function () { cluster.splice(i, 1); drawCluster(); });
 			head.appendChild(rm);
 			li.appendChild(head);
+			// Page, prefix, suffix and the author left out: folded under one
+			// line (open when any is set), so a citation of several works
+			// keeps the list above it in sight.
+			const fold = node('details', 'fold');
+			fold.open = !!(c.locator || c.prefix || c.suffix || c.suppressAuthor);
+			fold.appendChild(node('summary', '', 'Page, prefix, suffix'));
 			const more = node('div', 'more');
 			[['locator', 'Page'], ['prefix', 'Prefix'], ['suffix', 'Suffix']].forEach(function (f) {
 				const lab = node('label');
@@ -331,7 +335,8 @@
 			sup.appendChild(box);
 			sup.appendChild(node('span', '', 'Leave out the author'));
 			more.appendChild(sup);
-			li.appendChild(more);
+			fold.appendChild(more);
+			li.appendChild(fold);
 			list.appendChild(li);
 		});
 	}
