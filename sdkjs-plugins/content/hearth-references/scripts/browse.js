@@ -1,0 +1,253 @@
+// SPDX-FileCopyrightText: 2026 Hearth contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// Browsing on the Cite tab, as Hearth's References screen and Zotero's
+// citation dialog do: every library the person can read (their own and
+// their teams'), each with All items, Unfiled and its collection tree,
+// and above them the works this document already cites. A click on a
+// place lists its records, a page at a time; each row has Insert (cite it
+// now) and + (add it to the citation being made).
+//
+// The tree comes from Hearth once per panel (op "tree"); a place's rows
+// come by page (op "items", 50 at a time, Hearth keeping the rest of the
+// list in memory), so a large library opens as fast as a small one. The
+// rows carry no citation data: the panel asks for it (by record id, or by
+// the item URI for the document's own citations) only when it cites.
+(function (window, document) {
+	'use strict';
+
+	const PAGE = 50;
+	const el = function (id) { return document.getElementById(id); };
+
+	let bridge = null;
+	let hooks = null;      // { row(entry): li }
+	let libs = null;       // the tree: [{ id, name, team, can, items, collections: [{ id, parent, name, items }] }]
+	let docItems = [];     // the document's cited works: [{ key (URI), title, author, year }]
+	let place = null;      // { kind: 'doc' | 'all' | 'unfiled' | 'collection', library, collection, name }
+	let open = {};         // which libraries and collections are opened in the tree, by 'l5' / 'c11'
+	let listSeq = 0;
+
+	function node(tag, cls, text) {
+		const n = document.createElement(tag);
+		if (cls) n.className = cls;
+		if (text !== undefined) n.textContent = text;
+		return n;
+	}
+
+	// entryOfRow is a library row as the panel picks it: keyed by the
+	// record's id, so a work found by search and by browsing is one.
+	function entryOfRow(r) {
+		return { item: null, rec: r.id, key: 'rec:' + r.id, title: r.title, sub: [r.authors, r.year || ''].filter(Boolean).join(' · ') };
+	}
+
+	// entryOfCited is a work the document cites, picked by its item URI
+	// (it may be a Zotero library's, which Hearth cannot resolve: then the
+	// citation's own data is used).
+	function entryOfCited(i) {
+		return { item: null, uri: i.key, csl: i.csl, key: i.key, title: i.title, sub: [i.author, i.year].filter(Boolean).join(' · ') };
+	}
+
+	// --- The tree ---------------------------------------------------------
+
+	// load reads the libraries and their collections once, and picks the
+	// first place: the document's citations when it has any, else the
+	// person's own library.
+	async function load() {
+		if (libs) return;
+		const box = el('places');
+		box.textContent = '';
+		box.appendChild(node('p', 'muted', 'Loading your libraries…'));
+		try {
+			libs = await bridge.ask('tree', {});
+		} catch (e) {
+			box.textContent = '';
+			box.appendChild(node('p', 'error', e.message));
+			return;
+		}
+		libs.forEach(function (l, i) { if (!(('l' + l.id) in open)) open['l' + l.id] = i === 0; });
+		if (!place) place = docItems.length ? docPlace() : libs.length ? allPlace(libs[0]) : null;
+		drawTree();
+		list();
+		if (hooks.placeChanged) hooks.placeChanged();
+	}
+
+	function docPlace() { return { kind: 'doc', name: 'In this document' }; }
+	function allPlace(l) { return { kind: 'all', library: l.id, name: l.name }; }
+
+	function same(a, b) {
+		return !!a && !!b && a.kind === b.kind && a.library === b.library && a.collection === b.collection;
+	}
+
+	// placeRow is one clickable line of the tree.
+	function placeRow(p, label, count, depth, toggle) {
+		const li = node('li', 'place' + (same(p, place) ? ' current' : ''));
+		li.style.paddingLeft = (depth * 14) + 'px';
+		const caret = node('button', 'caret', toggle ? (toggle.opened ? '▾' : '▸') : '');
+		caret.type = 'button';
+		caret.tabIndex = -1;
+		if (toggle) {
+			caret.setAttribute('aria-label', (toggle.opened ? 'Close ' : 'Open ') + label);
+			caret.addEventListener('click', function (e) { e.stopPropagation(); open[toggle.key] = !toggle.opened; drawTree(); });
+		} else caret.disabled = true;
+		li.appendChild(caret);
+		const b = node('button', 'place-name');
+		b.type = 'button';
+		b.appendChild(node('span', 'label', label));
+		if (count !== undefined && count !== null) b.appendChild(node('span', 'count', String(count)));
+		if (same(p, place)) b.setAttribute('aria-current', 'true');
+		b.addEventListener('click', function () { select(p); });
+		li.appendChild(b);
+		return li;
+	}
+
+	function drawTree() {
+		const box = el('places');
+		box.textContent = '';
+		const ul = node('ul', 'tree');
+		if (docItems.length) ul.appendChild(placeRow(docPlace(), 'In this document', distinctCited().length, 0));
+		(libs || []).forEach(function (l) {
+			const lk = 'l' + l.id;
+			const head = placeRow(allPlace(l), l.name, l.items, 0, { key: lk, opened: !!open[lk] });
+			head.classList.add('library');
+			if (l.team) head.querySelector('.place-name').appendChild(node('span', 'shared', l.can === 'read' ? 'Shared, read only' : 'Shared'));
+			ul.appendChild(head);
+			if (!open[lk]) return;
+			ul.appendChild(placeRow({ kind: 'unfiled', library: l.id, name: 'Unfiled' }, 'Unfiled', null, 1));
+			const kids = {};
+			l.collections.forEach(function (c) { (kids[c.parent] = kids[c.parent] || []).push(c); });
+			const walk = function (parent, depth) {
+				(kids[parent] || []).forEach(function (c) {
+					const ck = 'c' + c.id;
+					ul.appendChild(placeRow({ kind: 'collection', library: l.id, collection: c.id, name: c.name }, c.name, c.items, depth,
+						kids[c.id] ? { key: ck, opened: !!open[ck] } : null));
+					if (kids[c.id] && open[ck]) walk(c.id, depth + 1);
+				});
+			};
+			walk(0, 1);
+		});
+		box.appendChild(ul);
+	}
+
+	function select(p) {
+		place = p;
+		drawTree();
+		list();
+		if (hooks.placeChanged) hooks.placeChanged();
+	}
+
+	// --- A place's records ------------------------------------------------
+
+	// distinctCited is the document's cited works, each once, the last
+	// cited first.
+	function distinctCited() {
+		const seen = new Set();
+		const out = [];
+		for (let i = docItems.length - 1; i >= 0; i--) {
+			if (seen.has(docItems[i].key)) continue;
+			seen.add(docItems[i].key);
+			out.push(docItems[i]);
+		}
+		return out;
+	}
+
+	// list draws the current place's first page.
+	function list() {
+		const seq = ++listSeq;
+		const box = el('listing');
+		box.textContent = '';
+		if (!place) {
+			box.appendChild(node('p', 'muted', 'No library'));
+			return;
+		}
+		box.appendChild(node('h2', '', place.name));
+		const ul = node('ul', 'list');
+		box.appendChild(ul);
+		if (place.kind === 'doc') {
+			distinctCited().forEach(function (i) { ul.appendChild(hooks.row(entryOfCited(i))); });
+			return;
+		}
+		more(seq, ul, 0);
+	}
+
+	// more adds the page from offset to ul, and a Show more button when
+	// there are rows after it. q: words to search the place with ('' for
+	// all its rows).
+	async function more(seq, ul, offset, q) {
+		const loading = node('li', 'muted', 'Loading…');
+		ul.appendChild(loading);
+		let page;
+		try {
+			page = await bridge.ask('items', scopeArgs({ q: q || '', offset: offset, limit: PAGE }));
+		} catch (e) {
+			loading.remove();
+			if (seq === listSeq) ul.appendChild(node('li', 'error', e.message));
+			return;
+		}
+		loading.remove();
+		if (seq !== listSeq) return;
+		if (!page.total) ul.appendChild(node('li', 'muted', q ? 'Nothing here matches' : 'No references here'));
+		page.items.forEach(function (r) { ul.appendChild(hooks.row(entryOfRow(r))); });
+		const next = offset + page.items.length;
+		if (next < page.total) {
+			const li = node('li', 'more-row');
+			const b = node('button', '', 'Show more (' + (page.total - next) + ')');
+			b.type = 'button';
+			b.addEventListener('click', function () { li.remove(); more(seq, ul, next, q); });
+			li.appendChild(b);
+			ul.appendChild(li);
+		}
+	}
+
+	// scopeArgs is the items request for the current place.
+	function scopeArgs(extra) {
+		const a = { library: place.library };
+		if (place.kind === 'collection') a.collection = place.collection;
+		if (place.kind === 'unfiled') a.unfiled = true;
+		return Object.assign(a, extra);
+	}
+
+	// searchHere lists the current place's records matching q into ul,
+	// paged like browsing; it says whether the place can be searched so
+	// (the document's citations cannot: the caller searches everywhere).
+	function searchHere(ul, q) {
+		if (!place || place.kind === 'doc') return false;
+		more(++listSeq, ul, 0, q);
+		return true;
+	}
+
+	window.HearthRefs = window.HearthRefs || {};
+	window.HearthRefs.browse = {
+		// init takes the bridge and the panel's hooks: row(entry) draws a
+		// record's line; placeChanged() is told when the place changes.
+		init: function (b, h) { bridge = b; hooks = h; },
+		load: load,
+		// setDocument takes the document's citations (onDocument).
+		setDocument: function (citations) {
+			docItems = [];
+			citations.forEach(function (c) { (c.items || []).forEach(function (i) { docItems.push(i); }); });
+			if (!libs) return;
+			if (place && place.kind === 'doc' && !docItems.length) place = libs.length ? allPlace(libs[0]) : null;
+			drawTree();
+			if (place && place.kind === 'doc') list();
+		},
+		// place is where the person is: its name and whether it is a place
+		// in a library (searchable on its own).
+		place: function () { return place ? { name: place.name, searchable: place.kind !== 'doc', narrow: place.kind === 'collection' || place.kind === 'unfiled' } : null; },
+		searchHere: searchHere,
+		// stop drops a list still loading (a search took over).
+		stop: function () { listSeq++; },
+		redraw: list,
+		// saveTarget is where a paper from PubMed is saved: the library
+		// (and collection) being browsed when the person may edit there;
+		// null for the person's own library.
+		saveTarget: function () {
+			if (!place || place.kind === 'doc') return null;
+			const l = (libs || []).find(function (x) { return x.id === place.library; });
+			if (!l || l.can === 'read') return null;
+			return { library: l.id, collection: place.kind === 'collection' ? place.collection : 0, name: place.kind === 'collection' ? place.name : l.name };
+		},
+		// reload reads the tree again (its counts changed after a save) and
+		// lists the place again, keeping what is opened.
+		reload: function () { libs = null; return load(); },
+	};
+})(window, document);

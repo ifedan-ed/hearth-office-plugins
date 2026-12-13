@@ -63,3 +63,34 @@ h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .ask p { margin: 0 0 6px; }
 .styles li label { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; padding: 5px 0; cursor: pointer; border-bottom: 1px solid var(--panel-border); }
 .styles .sub { grid-column: 2; }
+/* Where a search looks: the place being browsed, or every library. */
+.scope { display: flex; gap: 4px; }
+.scope button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; }
+.scope button[aria-pressed='true'] { background: var(--panel-hover); border-color: var(--panel-accent); font-weight: 700; }
+/* Browsing: the libraries' tree above the place's records. The tree
+   scrolls on its own, so a long collection list never pushes the
+   records out of sight. */
+.browse { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.places { max-height: 40vh; overflow: auto; border: 1px solid var(--panel-border); border-radius: 3px; padding: 4px 0; }
+.tree { list-style: none; margin: 0; padding: 0; }
+.place { display: flex; align-items: center; }
+.place .caret { flex: none; width: 18px; padding: 0; border: 0; background: none; color: var(--panel-muted); font-size: 10px; }
+.place .caret:disabled { cursor: default; }
+.place-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 0; padding: 3px 8px 3px 2px; text-align: left; background: none; }
+.place-name .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-name .count { color: var(--panel-muted); font-size: 11px; }
+.place-name .shared { padding: 0 6px; border-radius: 8px; background: var(--panel-hover); font-size: 10px; color: var(--panel-muted); white-space: nowrap; }
+.place.library .label { font-weight: 700; }
+.place.current { background: var(--panel-hover); }
+.place.current .label { font-weight: 700; }
+/* A work's line: its text, then Insert and +, and for a PubMed paper
+   Save and its abstract. */
+.result { flex-wrap: wrap; }
+.result .acts { display: flex; gap: 4px; flex: none; }
+.result .acts button { padding: 2px 8px; }
+.result .acts .icon-btn { font-weight: 700; padding: 2px 7px; }
+.result .journal { font-style: italic; }
+button.link { align-self: flex-start; border: 0; background: none; padding: 2px 0 0; color: var(--panel-muted); text-decoration: underline; }
+button.link:hover { background: none; color: var(--panel-text); }
+.abstract { flex-basis: 100%; margin: 4px 0 0; padding: 6px 8px; border-left: 2px solid var(--panel-border); color: var(--panel-text); white-space: pre-line; max-height: 40vh; overflow: auto; }
+.more-row { padding: 6px 0; }

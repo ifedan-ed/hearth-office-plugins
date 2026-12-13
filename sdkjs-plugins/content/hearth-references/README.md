@@ -6,9 +6,22 @@ keeps the bibliography in the document's citation style, and stores every
 citation in Zotero's own Word field format, so a paper stays live for a
 co-author who uses Zotero in Word or LibreOffice, and the reverse.
 
-- Insert citation: search the library and PubMed in one box (results
-  marked by where they come from, a paper in both shown once), pick one
-  or more, give each a page, prefix or suffix, Insert.
+- Browse: with the search box empty, the Cite tab shows every library
+  the person can read (their own and their teams', marked Shared), each
+  with All items, Unfiled and its collection tree, and the works the
+  document already cites (In this document). A click lists the place's
+  records, 50 at a time (Show more); the tree is read once per panel.
+- Each work shows its title, authors and year, with Insert (cite it now)
+  and + (add it to a citation of several works).
+- Search: the place being browsed (In <collection>) or every library
+  (Everywhere), and PubMed in the same box (results marked by where they
+  come from, a paper in both shown once). A PubMed paper has Save (into
+  the library or collection being browsed when the person may edit
+  there, else their own library; Saved and the place are shown, or the
+  reason it failed) and Abstract (read from PubMed when first opened).
+  A PubMed paper inserted without Save is saved the same way first.
+- A citation of several works: each can have a page, prefix or suffix,
+  or its author left out, then Insert.
 - Edit citation, Bibliography, Refresh, Style (the whole document's),
   Citation list (the document's citation marks; a click selects one; Unlink
   turns them into plain text).
