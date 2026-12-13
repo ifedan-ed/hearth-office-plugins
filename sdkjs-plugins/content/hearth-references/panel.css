@@ -94,3 +94,12 @@ button.link { align-self: flex-start; border: 0; background: none; padding: 2px 
 button.link:hover { background: none; color: var(--panel-text); }
 .abstract { flex-basis: 100%; margin: 4px 0 0; padding: 6px 8px; border-left: 2px solid var(--panel-border); color: var(--panel-text); white-space: pre-line; max-height: 40vh; overflow: auto; }
 .more-row { padding: 6px 0; }
+/* Gathering one citation of several works: rows offer only + (✓ once in
+   the group); the group waits at the panel's foot with its Insert. */
+body.grouping .insert-now { display: none; }
+.result.added { background: var(--panel-hover); }
+.result.added .icon-btn { border-color: var(--panel-accent); }
+/* The document's citations: the mark (a click finds it) and its Edit. */
+.doc-list li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--panel-border); }
+.doc-list .doc-item { flex: 1; min-width: 0; border-bottom: 0; }
+.doc-list .doc-edit { flex: none; padding: 2px 8px; }

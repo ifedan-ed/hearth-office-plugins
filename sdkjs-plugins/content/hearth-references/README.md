@@ -20,8 +20,14 @@ co-author who uses Zotero in Word or LibreOffice, and the reverse.
   there, else their own library; Saved and the place are shown, or the
   reason it failed) and Abstract (read from PubMed when first opened).
   A PubMed paper inserted without Save is saved the same way first.
-- A citation of several works: each can have a page, prefix or suffix,
-  or its author left out, then Insert.
+- A citation of several works: + on each gathers them into one citation
+  (✓ marks a work in it, a second press takes it out; a row's own Insert
+  hides meanwhile), each with a page, prefix or suffix, or its author
+  left out, then Insert N together: one mark, numbered as the style says
+  ([2–4] in a numeric style).
+- Citation list: each citation has Edit, which opens it in the Cite tab
+  to add works (+) or take them out (×), then Save; the numbers and the
+  bibliography follow.
 - Edit citation, Bibliography, Refresh, Style (the whole document's),
   Citation list (the document's citation marks; a click selects one; Unlink
   turns them into plain text).

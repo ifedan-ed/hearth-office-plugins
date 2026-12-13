@@ -156,14 +156,17 @@
 	// browsed) and its abstract, read when first opened.
 	function row(e) {
 		const li = node('li', 'result');
+		li.dataset.key = e.key || '';
+		if (e.rec) li.dataset.rec = String(e.rec);
 		const text = node('div', 'text');
 		text.appendChild(node('span', 'title', e.title || '(no title)'));
 		if (e.sub) text.appendChild(node('span', 'sub', e.sub));
 		if (e.journal) text.appendChild(node('span', 'sub journal', e.journal));
 		if (e.source) text.appendChild(node('span', 'source', e.source));
 		const acts = node('div', 'acts');
-		if (!editing) acts.appendChild(button('Insert', 'Insert: ' + (e.title || ''), function (b) { citeNow(e, b); }, 'primary'));
+		acts.appendChild(button('Insert', 'Insert: ' + (e.title || ''), function (b) { citeNow(e, b); }, 'primary insert-now'));
 		acts.appendChild(button('+', 'Add to the citation: ' + (e.title || ''), function () { pick(e); }, 'icon-btn'));
+		if (cluster.some(function (c) { return c.key === e.key; })) { li.classList.add('added'); acts.lastChild.textContent = '✓'; }
 		if (e.pmid && !e.rec) acts.appendChild(button('Save', 'Save to your library: ' + (e.title || ''), function (b) { save(e, b); }));
 		li.appendChild(text);
 		li.appendChild(acts);
@@ -237,8 +240,15 @@
 		}
 	}
 
+	// pick adds a work to the citation being gathered; pressed again, it
+	// takes it out.
 	function pick(e) {
-		if (cluster.some(function (c) { return c.key === e.key || (e.rec && c.item && c.item.id === e.rec); })) return;
+		const at = cluster.findIndex(function (c) { return c.key === e.key || (e.rec && c.item && c.item.id === e.rec); });
+		if (at >= 0) {
+			cluster.splice(at, 1);
+			drawCluster();
+			return;
+		}
 		cluster.push({ item: e.item, pmid: e.pmid, rec: e.rec, uri: e.uri, csl: e.csl, key: e.key, title: e.title, sub: e.sub, locator: '', prefix: '', suffix: '', suppressAuthor: false });
 		drawCluster();
 	}
@@ -247,9 +257,22 @@
 
 	function drawCluster() {
 		el('cluster').hidden = cluster.length === 0 && !editing;
-		el('cluster-title').textContent = editing ? 'Edit citation' : 'Citation';
-		el('insert').textContent = editing ? 'Save' : 'Insert';
-		el('insert').disabled = cluster.length === 0;
+		const n = cluster.length;
+		el('cluster-title').textContent = (editing ? 'Edit citation' : 'One citation') + (n ? ': ' + n + (n === 1 ? ' work' : ' works') : '');
+		el('insert').textContent = editing ? 'Save' : n > 1 ? 'Insert ' + n + ' together' : 'Insert';
+		el('insert').disabled = n === 0;
+		// While works are being gathered (or a citation edited), a row's
+		// own Insert would make a second citation beside the group: rows
+		// offer only +, and show which works are in the group.
+		document.body.classList.toggle('grouping', n > 0 || !!editing);
+		const inGroup = new Set(cluster.map(function (c) { return c.key; }));
+		const ids = new Set(cluster.map(function (c) { return c.item && c.item.id; }).filter(Boolean));
+		document.querySelectorAll('.result[data-key]').forEach(function (r) {
+			const added = inGroup.has(r.dataset.key) || (r.dataset.rec && ids.has(Number(r.dataset.rec)));
+			r.classList.toggle('added', !!added);
+			const plus = r.querySelector('.icon-btn');
+			if (plus) plus.textContent = added ? '✓' : '+';
+		});
 		const list = el('cluster-items');
 		list.innerHTML = '';
 		cluster.forEach(function (c, i) {
@@ -392,6 +415,13 @@
 			b.appendChild(node('span', 'sub', c.kind === 'bibliography' ? 'Bibliography' : (c.items || []).map(function (i) { return [i.author, i.year].filter(Boolean).join(' '); }).join('; ')));
 			b.addEventListener('click', function () { send('onSelect', c.id); });
 			li.appendChild(b);
+			if (c.kind === 'citation') {
+				const ed = node('button', 'doc-edit', 'Edit');
+				ed.type = 'button';
+				ed.setAttribute('aria-label', 'Edit citation ' + (c.text || ''));
+				ed.addEventListener('click', function () { send('onEditOne', c.id); });
+				li.appendChild(ed);
+			}
 			ol.appendChild(li);
 		});
 	}

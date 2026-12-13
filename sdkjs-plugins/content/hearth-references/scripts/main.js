@@ -101,6 +101,15 @@
 					});
 				},
 				onSelect: function (id) { serial(function () { return R.doc.select(id); }); },
+				// onEditOne: a citation's Edit in the panel's list: the mark is
+				// selected and the panel edits that citation.
+				onEditOne: function (id) {
+					serial(async function () {
+						await R.doc.select(id);
+						const list = await documentCitations();
+						say('onMode', { mode: 'edit', current: list.find(function (x) { return x.id === id && x.kind === 'citation'; }) || null });
+					});
+				},
 				onStyle: function (styleID) {
 					serial(async function () {
 						const st = await R.citations.style();
