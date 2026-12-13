@@ -44,7 +44,7 @@
 	// (it may be a Zotero library's, which Hearth cannot resolve: then the
 	// citation's own data is used).
 	function entryOfCited(i) {
-		return { item: null, uri: i.key, csl: i.csl, key: i.key, title: i.title, sub: [i.author, i.year].filter(Boolean).join(' · ') };
+		return { item: null, uri: i.key, cid: i.id, csl: i.csl, key: i.key, title: i.title, sub: [i.author, i.year].filter(Boolean).join(' · ') };
 	}
 
 	// --- The tree ---------------------------------------------------------

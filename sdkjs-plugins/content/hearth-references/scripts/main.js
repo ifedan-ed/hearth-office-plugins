@@ -47,7 +47,9 @@
 					const d = ci.itemData || {};
 					const y = d.issued && d.issued['date-parts'] && d.issued['date-parts'][0] && d.issued['date-parts'][0][0];
 					const a = d.author && d.author[0] ? (d.author[0].family || d.author[0].literal || '') : '';
-					return { key: R.fields.itemKey(ci), title: d.title || '', author: a, year: y || '', locator: ci.locator || '', prefix: ci.prefix || '', suffix: ci.suffix || '', suppressAuthor: !!ci['suppress-author'] };
+					// csl and id: the citation's own record, kept when the work is
+					// edited and Hearth does not hold it (a Zotero library's).
+					return { key: R.fields.itemKey(ci), id: ci.id, csl: d, title: d.title || '', author: a, year: y || '', locator: ci.locator || '', prefix: ci.prefix || '', suffix: ci.suffix || '', suppressAuthor: !!ci['suppress-author'] };
 				}),
 			});
 		}

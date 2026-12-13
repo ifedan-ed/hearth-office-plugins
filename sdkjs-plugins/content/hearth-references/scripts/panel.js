@@ -277,7 +277,7 @@
 			drawCluster();
 			return;
 		}
-		cluster.push({ item: e.item, pmid: e.pmid, rec: e.rec, uri: e.uri, csl: e.csl, key: e.key, title: e.title, sub: e.sub, locator: '', prefix: '', suffix: '', suppressAuthor: false });
+		cluster.push({ item: e.item, pmid: e.pmid, rec: e.rec, uri: e.uri, cid: e.cid, csl: e.csl, key: e.key, title: e.title, sub: e.sub, locator: '', prefix: '', suffix: '', suppressAuthor: false });
 		drawCluster();
 	}
 
@@ -362,7 +362,7 @@
 			const got = await bridge.ask('resolve', { uris: byURI.map(function (c) { return c.uri; }) });
 			byURI.forEach(function (c) {
 				const r = got[c.uri];
-				c.item = r ? { id: r.id, uri: r.uri, csl: r.csl } : { id: c.uri, uri: c.uri, csl: c.csl || { title: c.title } };
+				c.item = r ? { id: r.id, uri: r.uri, csl: r.csl } : { id: c.cid || c.uri, uri: c.uri, csl: c.csl || { title: c.title } };
 			});
 		}
 		const missing = entries.filter(function (c) { return !c.item; });
@@ -393,7 +393,7 @@
 	// citeNow inserts one work as a citation of its own (a row's Insert).
 	async function citeNow(e, b) {
 		problem('');
-		const entry = { item: e.item, pmid: e.pmid, rec: e.rec, uri: e.uri, csl: e.csl, title: e.title };
+		const entry = { item: e.item, pmid: e.pmid, rec: e.rec, uri: e.uri, cid: e.cid, csl: e.csl, title: e.title };
 		b.disabled = true;
 		try {
 			await complete([entry]);
@@ -416,7 +416,8 @@
 				const got = await bridge.ask('resolve', { uris: current.items.map(function (i) { return i.key; }) });
 				current.items.forEach(function (i) {
 					const r = got[i.key];
-					cluster.push({ item: r ? { id: r.id, uri: r.uri, csl: r.csl } : { id: i.key, uri: i.key, csl: i.csl || { title: i.title } },
+					// A work Hearth does not hold keeps the record the document has.
+					cluster.push({ item: r ? { id: r.id, uri: r.uri, csl: r.csl } : { id: i.id || i.key, uri: i.key, csl: i.csl || { title: i.title } },
 						key: i.key, title: i.title, sub: [i.author, i.year].filter(Boolean).join(' · '),
 						locator: i.locator, prefix: i.prefix, suffix: i.suffix, suppressAuthor: i.suppressAuthor });
 				});
