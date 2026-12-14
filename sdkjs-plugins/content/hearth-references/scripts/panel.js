@@ -169,7 +169,9 @@
 		acts.appendChild(button('Insert', 'Insert: ' + (e.title || ''), function (b) { citeNow(e, b); }, 'primary insert-now'));
 		acts.appendChild(button('+', 'Add to the citation: ' + (e.title || ''), function () { pick(e); }, 'icon-btn'));
 		if (cluster.some(function (c) { return c.key === e.key; })) { li.classList.add('added'); acts.lastChild.textContent = '✓'; }
-		if (e.pmid && !e.rec) acts.appendChild(button('Save', 'Save to your library: ' + (e.title || ''), function (b) { save(e, b); }));
+		// Save on every PubMed paper: one already in the library is filed in
+		// the collection chosen in Save to (never added twice).
+		if (e.pmid) acts.appendChild(button('Save', 'Save to your library: ' + (e.title || ''), function (b) { save(e, b); }));
 		li.appendChild(text);
 		li.appendChild(acts);
 		if (e.pmid) {

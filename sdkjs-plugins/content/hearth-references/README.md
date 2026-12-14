@@ -20,7 +20,9 @@ co-author who uses Zotero in Word or LibreOffice, and the reverse.
   which starts at the place being browsed when the person may edit
   there, else their own library; Saved and the place are shown, or the
   reason it failed) and Abstract (read from PubMed when first opened).
-  A PubMed paper inserted without Save is saved the same way first.
+  A paper already in the library is filed in the chosen collection by
+  Save, never added twice. A PubMed paper inserted without Save is saved
+  the same way first.
 - A citation of several works: + on each gathers them into one citation
   (✓ marks a work in it, a second press takes it out; a row's own Insert
   hides meanwhile), each with a page, prefix or suffix, or its author
