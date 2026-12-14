@@ -76,29 +76,22 @@
 		if (answer.bibliography) {
 			for (const b of bibs) {
 				if (b.content === answer.bibliography.plain) continue;
-				updates.push({ id: b.id, value: F().bibliographyValue(b.value), paragraphs: oneParagraph(answer.bibliography.paragraphs) });
+				updates.push({ id: b.id, value: F().bibliographyValue(b.value), paragraphs: entryParagraphs(answer.bibliography.paragraphs) });
 			}
 		}
 		await doc().update(updates);
 		return { changed: updates.length, count: parsed.length };
 	}
 
-	// oneParagraph writes a bibliography's entries as one paragraph, each
-	// entry on a line of its own (a line break between them), with no
-	// hanging indent. The engine loses a field's start when its result is
-	// written as several paragraphs (the instruction then shows as text and
-	// the bibliography stops being a field: seen on Hearth Office's image
-	// of 2026-12-08 and later, at the start of a paragraph and after text
-	// alike), while one paragraph with line breaks keeps the field whole,
-	// also over a bibliography Zotero wrote as paragraphs. A hanging indent
-	// would indent every entry after the first, so there is none.
-	function oneParagraph(paragraphs) {
-		const runs = [];
-		(paragraphs || []).forEach(function (p, i) {
-			if (i > 0) runs.push({ Text: '\n' });
-			(p.Runs || []).forEach(function (r) { runs.push(r); });
+	// entryParagraphs gives every bibliography entry its paragraph with
+	// the indents the style asks for (a hanging indent, or one as wide as
+	// the widest number). An entry the style gives no indent gets 0 for
+	// both, so a change from a hanging style to one without leaves no
+	// indent behind in the paragraphs the field already had.
+	function entryParagraphs(paragraphs) {
+		return (paragraphs || []).map(function (p) {
+			return Object.assign({}, p, { IndLeft: p.IndLeft || 0, IndFirstLine: p.IndFirstLine || 0 });
 		});
-		return [{ Runs: runs }];
 	}
 
 	// insertCitation puts a new citation at the cursor, then formats the

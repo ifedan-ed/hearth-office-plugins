@@ -55,8 +55,7 @@ co-author who uses Zotero in Word or LibreOffice, and the reverse.
 
 Tests (not shipped: dot-folders stay out of the image): `node --test .tests/*.test.mjs`.
 
-- The bibliography is one paragraph, each entry on a line of its own and
-  no hanging indent: the engine breaks an add-in field whose result is
-  several paragraphs (its start is lost and the instruction shows as
-  text). scripts/citations.js, oneParagraph, says so; to be undone when
-  the engine is fixed.
+- The bibliography is a field whose result is one paragraph per entry,
+  with the indent the style asks for (scripts/citations.js,
+  entryParagraphs), as Zotero writes it in Word; Hearth Office keeps the
+  field whole over any number of paragraphs.
