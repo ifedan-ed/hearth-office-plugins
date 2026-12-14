@@ -14,10 +14,10 @@
 		<link rel="stylesheet" href="panel.css">
 	</head>
 	<body>
-		<!-- The side panel: browsing and searching the libraries, PubMed, the citation
-		     being made or edited, the document's citations and its style.
-		     It shows and asks; the background page (scripts/main.js) changes
-		     the document. -->
+		<!-- The side panel: browsing and searching the libraries, PubMed, a
+		     work's details, the citation being made or edited, the
+		     document's citations and its style. It shows and asks; the
+		     background page (scripts/main.js) changes the document. -->
 		<nav class="tabs" role="tablist">
 			<button type="button" role="tab" id="tab-cite" aria-selected="true">Cite</button>
 			<button type="button" role="tab" id="tab-list" aria-selected="false">Citations</button>
@@ -29,12 +29,23 @@
 
 		<section id="view-cite" class="view">
 			<form id="search-form" class="search" role="search">
-				<input id="search" type="search" placeholder="Search your library and PubMed" aria-label="Search your library and PubMed" autocomplete="off">
+				<input id="search" type="search" placeholder="Search all libraries" aria-label="Search all libraries" autocomplete="off">
+				<button id="scope-button" type="button" class="scope-button" aria-haspopup="menu" aria-expanded="false" aria-controls="scope-menu" aria-label="Search options">
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M4.5 8h7M7 12h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+				</button>
+				<!-- What a search looks in, as Zotero's search menu: where (the
+				     place being browsed or every library), which fields, and
+				     whether PubMed is searched too (scripts/search.js). -->
+				<div id="scope-menu" class="menu" role="menu" aria-label="Search options" hidden>
+					<button type="button" role="menuitemradio" data-where="place" aria-checked="true"><span id="scope-place" class="label">This collection</span></button>
+					<button type="button" role="menuitemradio" data-where="all" aria-checked="false"><span class="label">All libraries</span></button>
+					<hr>
+					<button type="button" role="menuitemradio" data-fields="quick" aria-checked="true"><span class="label">Title, Creator, Year</span></button>
+					<button type="button" role="menuitemradio" data-fields="all" aria-checked="false"><span class="label">All Fields</span></button>
+					<hr>
+					<button type="button" role="menuitemcheckbox" data-pubmed="1" aria-checked="true"><span class="label">PubMed</span></button>
+				</div>
 			</form>
-			<div id="scope" class="scope" role="group" aria-label="Search in" hidden>
-				<button id="scope-here" type="button" aria-pressed="true">In My library</button>
-				<button id="scope-all" type="button" aria-pressed="false">Everywhere</button>
-			</div>
 			<div id="cite-scroll" class="cite-scroll">
 				<div id="browse" class="browse">
 					<nav id="places" class="places" aria-label="Libraries and collections"></nav>
@@ -70,9 +81,35 @@
 			<ul id="styles" class="styles" role="radiogroup" aria-label="Citation style"></ul>
 		</section>
 
+		<!-- A work's details, over the panel (scripts/details.js): the whole
+		     title, every author, the journal, the identifiers as links and
+		     the abstract, with Insert, Add to citation and Save to
+		     collection. -->
+		<div id="details-scrim" class="scrim" hidden></div>
+		<section id="details" class="details" role="dialog" aria-modal="true" aria-labelledby="details-title" hidden>
+			<header class="details-head">
+				<span id="details-source" class="source"></span>
+				<button id="details-close" type="button" class="icon" aria-label="Close">×</button>
+			</header>
+			<div class="details-body">
+				<h3 id="details-title" class="details-title" tabindex="-1"></h3>
+				<p id="details-authors" class="details-authors"></p>
+				<p id="details-where" class="details-where"></p>
+				<p id="details-ids" class="details-ids"></p>
+				<div id="details-abstract" class="details-abstract"></div>
+			</div>
+			<footer class="details-acts">
+				<button id="details-insert" type="button" class="primary">Insert</button>
+				<button id="details-add" type="button">Add to citation</button>
+				<select id="details-save" class="save-select" aria-label="Save to collection"></select>
+			</footer>
+		</section>
+
 		<script src="../hearth-shared/bridge.js"></script>
 		<script src="scripts/bridge.js"></script>
 		<script src="scripts/browse.js"></script>
+		<script src="scripts/details.js"></script>
+		<script src="scripts/search.js"></script>
 		<script src="scripts/panel.js"></script>
 	</body>
 </html>

@@ -63,10 +63,6 @@ h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .ask p { margin: 0 0 6px; }
 .styles li label { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; padding: 5px 0; cursor: pointer; border-bottom: 1px solid var(--panel-border); }
 .styles .sub { grid-column: 2; }
-/* Where a search looks: the place being browsed, or every library. */
-.scope { display: flex; gap: 4px; }
-.scope button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; }
-.scope button[aria-pressed='true'] { background: var(--panel-hover); border-color: var(--panel-accent); font-weight: 700; }
 /* Browsing: the libraries' tree above the place's records. The tree
    scrolls on its own, so a long collection list never pushes the
    records out of sight. */
@@ -85,40 +81,32 @@ h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing
 .place.current .label { font-weight: 700; }
 /* A work's line: its text, then its buttons on a line of their own (the
    panel is narrow: beside the text they squeezed it to a few words a
-   line), and for a PubMed paper its abstract. */
+   line). */
 .result { flex-direction: column; gap: 4px; }
 .result .text { width: 100%; }
 .result .acts { display: flex; gap: 4px; flex: none; align-items: center; }
 .result .acts button { padding: 2px 8px; }
 .result .acts .icon-btn { font-weight: 700; padding: 2px 7px; }
 .result .journal { font-style: italic; }
-button.link { align-self: flex-start; border: 0; background: none; padding: 2px 0 0; color: var(--panel-muted); text-decoration: underline; }
-button.link:hover { background: none; color: var(--panel-text); }
-.abstract { flex-basis: 100%; margin: 4px 0 0; padding: 6px 8px; border-left: 2px solid var(--panel-border); color: var(--panel-text); white-space: pre-line; max-height: 40vh; overflow: auto; }
 .more-row { padding: 6px 0; }
 /* Gathering one citation of several works: rows offer only + (✓ once in
    the group); the group waits at the panel's foot with its Insert. */
 body.grouping .insert-now { display: none; }
 .result.added { background: var(--panel-hover); }
-.result.added .icon-btn { border-color: var(--panel-accent); }
+.result.added .plus { border-color: var(--panel-accent); }
 /* The document's citations: the mark (a click finds it) and its Edit. */
 .doc-list li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--panel-border); }
 .doc-list .doc-item { flex: 1; min-width: 0; border-bottom: 0; }
 .doc-list .doc-edit { flex: none; padding: 2px 8px; }
-/* The document's citations: the mark (a click finds it) and its Edit. */
-.doc-list li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--panel-border); }
-.doc-list .doc-item { flex: 1; min-width: 0; border-bottom: 0; }
-.doc-list .doc-edit { flex: none; padding: 2px 8px; }
-/* The PubMed group's heading with its Save to list. */
-.group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+/* A results group's heading: its name and, at the right, how many. */
+.group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .group-head h2 { margin: 0; }
-.save-to { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--panel-muted); }
-.save-to select { min-width: 0; max-width: 200px; padding: 2px 4px; font: inherit; color: var(--panel-text); background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 3px; }
+.group-head .count { color: var(--panel-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 /* The Cite tab: the search box and its scope stay at the top, the
    citation being gathered at the foot, and only the libraries and results
    between them scroll, so the citation never covers a row. */
 #view-cite { overflow: hidden; }
-#view-cite > form, #view-cite > .scope { flex: none; }
+#view-cite > form { flex: none; }
 .cite-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
 .browse, .results { flex: none; }
 .places { flex: none; }
@@ -128,3 +116,60 @@ body.grouping .insert-now { display: none; }
 /* A gathered work's page, prefix and suffix, folded. */
 .fold summary { cursor: pointer; color: var(--panel-muted); margin-top: 2px; }
 .picked .head .title { flex: 1; min-width: 0; }
+/* A work's title opens its details: a button that reads as the title. */
+.result .title { align-self: flex-start; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-weight: 700; color: inherit; cursor: pointer; }
+.result .title:hover { background: none; text-decoration: underline; }
+.result .acts .info { margin-left: auto; border: 0; font-weight: 400; color: var(--panel-muted); }
+
+/* The search box and its options menu (search.js). */
+.search { position: relative; display: flex; gap: 4px; }
+.search input { flex: 1 1 auto; min-width: 0; }
+.scope-button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; padding: 0; color: var(--panel-muted); }
+.scope-button[aria-expanded='true'] { background: var(--panel-hover); color: var(--panel-text); }
+.menu { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; min-width: 200px; max-width: calc(100vw - 20px); padding: 4px 0;
+	background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
+.menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 12px 5px 8px; border: 0; border-radius: 0; text-align: left; background: none; }
+.menu button:hover, .menu button:focus-visible { background: var(--panel-hover); outline: none; }
+.menu button::before { content: ''; flex: none; width: 14px; text-align: center; }
+.menu button[aria-checked='true']::before { content: '✓'; }
+.menu .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--panel-border); }
+
+/* A work's details, a card over the panel (details.js). The card keeps
+   8px of the panel round it and scrolls inside; its actions stay at its
+   foot. */
+.scrim { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .32); }
+.details { position: fixed; z-index: 11; top: 8px; left: 8px; right: 8px; max-height: calc(100% - 16px); display: flex; flex-direction: column;
+	background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
+.details-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 0 12px; }
+.details-head .source:empty { visibility: hidden; }
+.details-head .icon { width: 28px; height: 28px; font-size: 18px; color: var(--panel-muted); }
+.details-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 12px 10px; }
+.details-title { margin: 0 0 6px; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; outline: none; }
+.details-authors, .details-where, .details-ids { margin: 0 0 6px; overflow-wrap: anywhere; }
+.details-where { color: var(--panel-muted); }
+.details-ids { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.details-ids a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.details-abstract { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--panel-border); }
+.details-abstract p { margin: 0 0 6px; }
+.details-acts { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--panel-border); }
+.save-select { flex: 1 1 140px; min-width: 0; padding: 4px 6px; font: inherit; color: inherit; background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 3px; }
+
+/* Touch screens (a phone's sheet, an iPad): text fields at 16px, so iOS
+   does not zoom the page when one is focused, and every control at
+   least 40px tall, as a finger needs; nothing waits for a hover. */
+@media (pointer: coarse) {
+	body { font-size: 14px; }
+	input, select, input[type=search] { font-size: 16px; min-height: 40px; }
+	button { min-height: 40px; }
+	.tabs button { min-height: 44px; }
+	.result .acts button { min-width: 40px; padding: 4px 12px; }
+	.result .title { min-height: 0; padding: 4px 0; }
+	.scope-button { width: 40px; }
+	.menu button { min-height: 44px; }
+	.place .caret { width: 32px; min-height: 40px; }
+	.place-name { min-height: 40px; }
+	.details-head .icon { width: 40px; height: 40px; }
+	.details-acts button, .save-select { min-height: 44px; }
+	.details-title { font-size: 16px; }
+}
