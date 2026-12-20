@@ -86,9 +86,24 @@
 		return out;
 	}
 
-	// setItems replaces a citation's items, keeping its id.
+	// Keep the aliases and item options Word stored for surviving works.
+	// Use the original position as well as the key. Two citations of the
+	// same book can have different locators and options.
 	function setItems(citation, items) {
-		citation.citationItems = items.map(citationItem);
+		const previous = citation.citationItems;
+		citation.citationItems = items.map(function (entry) {
+			const source = entry.source;
+			const old = source && previous[source.index];
+			const updated = citationItem(entry);
+			if (!old || itemKey(old) !== source.key) return updated;
+			const kept = { ...old };
+			// A user can remove any of the options the panel edits.
+			['locator', 'label', 'prefix', 'suffix', 'suppress-author'].forEach(function (k) { delete kept[k]; });
+			// Preserve the full URI list, a single legacy uri or just an
+			// item id. Do not invent a URL from a numeric id.
+			if (itemKey(old) === entry.item.uri) delete updated.uris;
+			return { ...kept, ...updated };
+		});
 		return citation;
 	}
 

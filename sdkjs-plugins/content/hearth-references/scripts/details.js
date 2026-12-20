@@ -97,10 +97,15 @@
 	// drawActs sets the buttons for the entry: Add to citation shows
 	// whether the work is in the citation being made; Save to collection
 	// lists where the work can go.
-	function drawActs(e, d) {
-		const inIt = hooks.picked(e);
+	function updatePicked() {
+		if (!current) return;
+		const inIt = hooks.picked(current);
 		el('details-add').textContent = inIt ? 'Remove from citation' : 'Add to citation';
 		el('details-add').setAttribute('aria-pressed', String(inIt));
+	}
+
+	function drawActs(e, d) {
+		updatePicked();
 		el('details-insert').hidden = document.body.classList.contains('grouping');
 		const sel = el('details-save');
 		sel.textContent = '';
@@ -212,6 +217,7 @@
 				drawActs(current, data);
 			});
 		},
+		updatePicked: updatePicked,
 		open: open,
 		close: close,
 		isOpen: isOpen,

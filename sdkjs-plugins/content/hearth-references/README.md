@@ -25,7 +25,9 @@ co-author who uses Zotero in Word or LibreOffice, and the reverse.
 - Choose **Save to** above the PubMed results, then **Save** on a paper.
   The destination shows the library and collection path. Choose another
   destination to file the same paper there. Inserting a new PubMed
-  paper also saves it to the selected library.
+  paper also saves it to the selected library. If you choose a
+  collection in Details and immediately insert the paper, the citation
+  uses the record saved to that collection.
 - Select a title or the information icon to see authors, the journal,
   volume, pages, DOI and PMID links, and the abstract if available.
   Use **Insert**, **Add to citation** or **Save to collection** here too.
@@ -33,6 +35,8 @@ co-author who uses Zotero in Word or LibreOffice, and the reverse.
 - On a phone the **Citations** menu opens the panel over the document.
 - Under **Citations** in the panel, choose **Edit** beside a citation.
   Add or remove works, then **Save** to update the numbers and bibliography.
+  A chapter or section keeps its original label. Editing a work already
+  in the document preserves its alternate links.
 - Edit citation, Bibliography, Refresh, Style (the whole document's),
   Citation list (the document's citation marks; a click selects one; Unlink
   turns them into plain text).

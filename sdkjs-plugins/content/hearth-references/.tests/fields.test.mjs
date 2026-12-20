@@ -58,6 +58,45 @@ test('the bibliography keeps Zotero\'s own choices', () => {
   assert.match(kept, /"uncited":\[\["http:\/\/zotero.org\/users\/1\/items\/X"\]\]/)
 })
 
+test('editing a chapter retains every URI and untouched Word options, while clearing a page and a prefix', () => {
+  const citation = F.parseCitation(zotero)
+  const first = citation.citationItems[0]
+  first.uris.push('https://library.invalid/book/old')
+  first.label = 'chapter'
+  first.prefix = 'compare '
+  first['author-only'] = true
+  const another = { ...first, label: 'section', locator: '2', suffix: ' et seq.', option: 'another' }
+  citation.citationItems.push(another)
+  const item = { id: first.id, csl: first.itemData, uri: first.uris[0] }
+  F.setItems(citation, [
+    { item, source: { key: item.uri, index: 1 }, suffix: ' et seq.' },
+    { item, source: { key: item.uri, index: 0 }, label: 'chapter', locator: '4' },
+  ])
+  const [unpaged, chapter] = F.parseCitation(F.citationValue(citation)).citationItems
+  assert.deepEqual(chapter.uris, first.uris)
+  assert.equal(chapter['author-only'], true)
+  assert.equal(chapter.label, 'chapter')
+  assert.equal(chapter.locator, '4')
+  assert.equal(chapter.prefix, undefined)
+  assert.equal(chapter.option, undefined)
+  assert.equal(unpaged.label, undefined)
+  assert.equal(unpaged.locator, undefined)
+  assert.equal(unpaged.suffix, ' et seq.')
+  assert.equal(unpaged.option, 'another')
+})
+
+test('an unchanged item with only an id or a legacy URI keeps that identity', () => {
+  for (const original of [{ id: 76 }, { id: 11, uri: 'urn:book:2' }]) {
+    const key = F.itemKey(original)
+    const citation = { citationItems: [original] }
+    F.setItems(citation, [{ item: { id: original.id, uri: key, csl: { type: 'book', title: 'Book' } }, source: { key, index: 0 } }])
+    const after = citation.citationItems[0]
+    assert.equal(F.itemKey(after), key)
+    assert.equal(after.uris, undefined)
+    assert.equal(after.uri, original.uri)
+  }
+})
+
 test('document preferences as Zotero keeps them', () => {
   const xml = F.prefsXML('http://www.zotero.org/styles/apa', true, 'sess1234')
   assert.match(xml, /^<data data-version="3" zotero-version="[^"]+"><session id="sess1234"\/><style id="http:\/\/www.zotero.org\/styles\/apa" hasBibliography="1" bibliographyStyleHasBeenSet="1"\/><prefs><pref name="fieldType" value="Field"\/><\/prefs><\/data>$/)

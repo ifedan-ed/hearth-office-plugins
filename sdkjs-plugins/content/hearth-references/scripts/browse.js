@@ -24,6 +24,9 @@
 	let docItems = [];     // the document's cited works: [{ key (URI), title, author, year }]
 	let place = null;      // { kind: 'doc' | 'all' | 'unfiled' | 'collection', library, collection, name }
 	let open = {};         // which libraries and collections are opened in the tree, by 'l5' / 'c11'
+	// Either the library tree or the document can arrive first. Only the
+	// initial snapshot may choose a place, and never after a user action.
+	let initialDocument = true;
 	let listSeq = 0;
 	let pageRequest = null;
 	let treeSeq = 0;
@@ -145,6 +148,7 @@
 	}
 
 	function select(p) {
+		initialDocument = false;
 		place = p;
 		drawTree();
 		list();
@@ -260,10 +264,20 @@
 		setDocument: function (citations) {
 			docItems = [];
 			citations.forEach(function (c) { (c.items || []).forEach(function (i) { docItems.push(i); }); });
+			const first = initialDocument;
+			initialDocument = false;
 			if (!libs) return;
-			if (place && place.kind === 'doc' && !docItems.length) place = libs.length ? allPlace(libs[0]) : null;
+			let changed = false;
+			if (first && docItems.length && !el('search').value && !el('browse').hidden) {
+				place = docPlace();
+				changed = true;
+			} else if (place && place.kind === 'doc' && !docItems.length) {
+				place = libs.length ? allPlace(libs[0]) : null;
+				changed = true;
+			}
 			drawTree();
-			if (place && place.kind === 'doc') list();
+			if (!el('browse').hidden && (changed || (place && place.kind === 'doc'))) list();
+			if (changed) hooks.placeChanged();
 		},
 		// place is where the person is: its name and whether it is a place
 		// in a library (searchable on its own).

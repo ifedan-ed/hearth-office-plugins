@@ -106,8 +106,8 @@
 		if (selected) li.classList.add('added');
 		acts.appendChild(add);
 		if (e.pmid) {
-			const action = button('Save', 'Save to your library: ' + (e.title || ''), function () { save(e); }, 'save-paper');
-			drawSave(action, e.pmid);
+			const action = button('Save', 'Save', function () { save(e); }, 'save-paper');
+			drawSave(action, e.pmid, e.title);
 			acts.appendChild(action);
 		}
 		const info = button('', 'Details: ' + (e.title || ''), function (b) { details.open(e, b); }, 'info');
@@ -123,6 +123,7 @@
 	// The Add button toggles one work in the group. The adjacent
 	// Insert button makes a single citation immediately.
 	function togglePicked(b, added) {
+		b.disabled = !!opening;
 		b.setAttribute('aria-pressed', String(!!added));
 		b.replaceChildren(icon(added ? 'check' : 'plus'), added ? 'Added' : 'Add');
 		b.title = added ? 'Remove from citation' : 'Combine works in one citation';
@@ -153,19 +154,22 @@
 
 	// Save belongs to a paper and a destination. Changing collections
 	// makes it available again, without losing the previous result.
-	function drawSave(b, pmid) {
-		const pending = saving.has(pmid);
-		const done = saved.has(destination(pmid, saveTo));
-		b.disabled = !saveTo || pending || done;
-		b.setAttribute('aria-busy', String(pending));
+	function drawSave(b, pmid, title) {
+		const pending = saving.get(pmid);
+		const to = pending ? pending.to : saveTo;
+		const done = !pending && saved.has(destination(pmid, to));
+		b.disabled = !to || !!pending || done;
+		b.setAttribute('aria-busy', String(!!pending));
 		b.textContent = pending ? 'Saving…' : done ? 'Saved' : 'Save';
-		b.title = saveTo ? (done ? 'Saved to ' : 'Save to ') + saveTo.label : 'No writable library';
+		b.title = to ? (pending ? 'Saving to ' : done ? 'Saved to ' : 'Save to ') + (to.label || to.name) : 'No writable library';
+		b.setAttribute('aria-label', b.title + ': ' + (title || pmid));
 		b.classList.toggle('saved', done);
 	}
 
 	function updateSaves() {
 		document.querySelectorAll('#results .save-paper').forEach(function (b) {
-			drawSave(b, b.closest('.result').dataset.pmid);
+			const row = b.closest('.result');
+			drawSave(b, row.dataset.pmid, row.querySelector('.title').textContent);
 		});
 	}
 
@@ -208,16 +212,20 @@
 			if (done) done(false);
 			return;
 		}
-		const request = bridge.ask('addPubMed', { pmids: [e.pmid], library: to.library, collection: to.collection }, 45000);
-		saving.set(e.pmid, request);
+		const request = bridge.ask('addPubMed', { pmids: [e.pmid], library: to.library, collection: to.collection }, 45000).then(function (added) {
+			const a = added.find(function (x) { return x.pmid === e.pmid; });
+			if (!a || !a.uri || !a.csl) throw new Error('Hearth did not save the paper.');
+			return { id: a.id, uri: a.uri, csl: a.csl };
+		});
+		// Save to collection in Details applies to this paper. It need
+		// not be the destination in the PubMed results header.
+		if (target) e.choice = { picker: saveTo, to: to };
+		saving.set(e.pmid, { request: request, to: to });
 		updateSaves();
 		problem('');
 		try {
-			const added = await request;
-			const a = added.find(function (x) { return x.pmid === e.pmid; });
-			if (!a || !a.uri || !a.csl) throw new Error('Hearth did not save the paper.');
-			e.item = { id: a.id, uri: a.uri, csl: a.csl };
-			e.rec = a.id;
+			e.item = await request;
+			e.rec = e.item.id;
 			saved.set(destination(e.pmid, to), e.item);
 			if (!writing) status('Saved to ' + to.name);
 			browse.reload();
@@ -250,19 +258,22 @@
 	// pick adds a work to the citation being gathered; pressed again, it
 	// takes it out.
 	function pick(e) {
+		if (opening) return;
 		const at = cluster.findIndex(function (c) { return c.key === e.key || (e.rec && c.item && c.item.id === e.rec); });
 		if (at >= 0) {
 			cluster.splice(at, 1);
 			drawCluster();
 			return;
 		}
-		cluster.push({ item: e.item, pmid: e.pmid, rec: e.rec, uri: e.uri, cid: e.cid, csl: e.csl, key: e.key, title: e.title, sub: e.sub, locator: '', prefix: '', suffix: '', suppressAuthor: false });
+		cluster.push({ item: e.item, pmid: e.pmid, choice: e.choice, rec: e.rec, uri: e.uri, cid: e.cid, csl: e.csl, key: e.key, title: e.title, sub: e.sub, locator: '', prefix: '', suffix: '', suppressAuthor: false });
 		drawCluster();
 	}
 
 	// --- The citation being made or edited ------------------------------
 
 	function markPicked() {
+		el('details-add').disabled = !!opening;
+		if (details.isOpen()) details.updatePicked();
 		const inGroup = new Set(cluster.map(function (c) { return c.key; }));
 		const ids = new Set(cluster.map(function (c) { return c.item && c.item.id; }).filter(Boolean));
 		document.querySelectorAll('.result[data-key]').forEach(function (r) {
@@ -301,9 +312,11 @@
 			// keeps the list above it in sight.
 			const fold = node('details', 'fold');
 			fold.open = !!(c.locator || c.prefix || c.suffix || c.suppressAuthor);
-			fold.appendChild(node('summary', '', 'Page, prefix, suffix'));
+			const unit = typeof c.label === 'string' && c.label ? c.label.replace(/-/g, ' ') : 'page';
+			const title = unit[0].toUpperCase() + unit.slice(1);
+			fold.appendChild(node('summary', '', title + ', prefix, suffix'));
 			const more = node('div', 'more');
-			[['locator', 'Page'], ['prefix', 'Prefix'], ['suffix', 'Suffix']].forEach(function (f) {
+			[['locator', title], ['prefix', 'Prefix'], ['suffix', 'Suffix']].forEach(function (f) {
 				const lab = node('label');
 				lab.appendChild(node('span', '', f[1]));
 				const input = node('input');
@@ -332,36 +345,42 @@
 	// read by id, and the document's own citations by their URI (one not
 	// in Hearth keeps the data the document holds).
 	async function complete(entries) {
-		const results = await Promise.allSettled([
-			saveNew(entries.filter(function (c) { return !c.item && c.pmid && !c.rec; })),
-			records(entries.filter(function (c) { return !c.item && c.rec; })),
-			documentItems(entries.filter(function (c) { return !c.item && c.uri && !c.rec && !c.pmid; })),
-		]);
+		const to = saveTo || browse.saveTarget() || browse.targets()[0];
+		const pending = [];
+		const fresh = [];
+		const library = [];
+		const external = [];
+		entries.forEach(function (c) {
+			// A PMID can have a different URI in each library. An explicit
+			// save to this destination wins over an earlier search result.
+			if (c.pmid && to) {
+				const save = saving.get(c.pmid);
+				const selected = c.choice && c.choice.picker === saveTo ? c.choice.to : to;
+				const key = destination(c.pmid, selected);
+				if (save && destination(c.pmid, save.to) === key) {
+					pending.push(save.request.then(function (item) { c.item = item; }));
+					return;
+				}
+				if (saved.has(key)) c.item = saved.get(key);
+			}
+			if (c.item) return;
+			if (c.rec) library.push(c);
+			else if (c.pmid) fresh.push(c);
+			else if (c.uri) external.push(c);
+		});
+		const results = await Promise.allSettled(pending.concat([
+			saveNew(fresh, to), records(library), documentItems(external),
+		]));
 		// A save can still be in flight when an unrelated lookup fails.
-		// Finish all three before offering a retry.
+		// Finish every pending operation before offering a retry.
 		for (const r of results) if (r.status === 'rejected') throw r.reason;
 		const missing = entries.filter(function (c) { return !c.item; });
 		if (missing.length) throw new Error('Not found in your libraries: ' + missing.map(function (c) { return c.title; }).join('; '));
 	}
 
-	async function saveNew(papers) {
-		if (!papers.length) return;
-		const to = saveTo || browse.saveTarget() || browse.targets()[0];
-		if (!to) throw new Error('Choose a writable library to save this paper.');
-		const fresh = [];
-		for (const c of papers) {
-			// A click on Insert just after Save shares the same reply.
-			const pending = saving.get(c.pmid);
-			if (pending) await pending;
-			const item = saved.get(destination(c.pmid, to));
-			if (item) {
-				c.item = item;
-				c.rec = item.id;
-			} else if (!c.item) {
-				fresh.push(c);
-			}
-		}
+	async function saveNew(fresh, to) {
 		if (!fresh.length) return;
+		if (!to) throw new Error('Choose a writable library to save this paper.');
 		const added = await bridge.ask('addPubMed', { pmids: fresh.map(function (c) { return c.pmid; }), library: to.library, collection: to.collection }, 45000);
 		fresh.forEach(function (c) {
 			const a = added.find(function (x) { return x.pmid === c.pmid; });
@@ -392,7 +411,7 @@
 
 	function asItems(entries) {
 		return entries.map(function (c) {
-			return { item: c.item, locator: (c.locator || '').trim(), prefix: c.prefix || '', suffix: c.suffix || '', suppressAuthor: !!c.suppressAuthor };
+			return { item: c.item, source: c.source, label: c.label, locator: (c.locator || '').trim(), prefix: c.prefix || '', suffix: c.suffix || '', suppressAuthor: !!c.suppressAuthor };
 		});
 	}
 
@@ -453,8 +472,9 @@
 		}
 		problem('');
 		editing = current;
-		cluster = current ? current.items.map(function (i) {
+		cluster = current ? current.items.map(function (i, index) {
 			return {
+				source: { key: i.key, index: index }, label: i.label,
 				item: null, key: i.key, uri: i.key, cid: i.id, csl: i.csl, title: i.title,
 				sub: [i.author, i.year].filter(Boolean).join(' · '),
 				locator: i.locator, prefix: i.prefix, suffix: i.suffix, suppressAuthor: i.suppressAuthor,
@@ -467,6 +487,7 @@
 		}
 		const read = new AbortController();
 		opening = read;
+		markPicked();
 		const items = cluster.slice();
 		el('insert').disabled = true;
 		status('Reading citation…', true);
