@@ -51,9 +51,7 @@
 	// so typing goes on after the citation, not inside it.
 	async function insert(value, paragraphs) {
 		await method('AddAddinField', [{ FieldId: '', Value: value, Content: ' ', Paragraphs: paragraphs }]);
-		const f = await method('GetCurrentAddinField');
 		await command(function () { Api.GetDocument().MoveCursorRight(1, false); });
-		return f ? f.FieldId : '';
 	}
 
 	// ownParagraph runs inside the editor (callCommand sends its source, so

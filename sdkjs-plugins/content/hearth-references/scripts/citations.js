@@ -94,23 +94,20 @@
 		});
 	}
 
-	// insertCitation puts a new citation at the cursor, then formats the
-	// document: the new one gets its number where it stands, and the ones
-	// after it are renumbered.
+	// These two writes finish when the field is in the document. The
+	// caller then refreshes the numbers, which depend on document order.
+	// If formatting fails, retry only the refresh.
 	async function insertCitation(items) {
 		const c = F().newCitation(items);
 		await doc().insert(F().citationValue(c), [{ Runs: [{ Text: '[…]' }] }]);
-		await refresh();
-		return c;
 	}
 
 	// editCitation replaces a citation's items.
 	async function editCitation(fieldID, value, items) {
 		const c = F().parseCitation(value);
-		if (!c) return;
+		if (!c) throw new Error('This citation could not be read.');
 		F().setItems(c, items);
 		await doc().update([{ id: fieldID, value: F().citationValue(c) }]);
-		await refresh();
 	}
 
 	// insertBibliography adds the bibliography at the cursor, in a

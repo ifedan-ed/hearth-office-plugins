@@ -11,6 +11,7 @@
 		<script src="../v1/plugins.js"></script>
 		<script src="../v1/plugins-ui.js"></script>
 		<script src="../hearth-shared/panel.js"></script>
+		<link rel="stylesheet" href="../hearth-shared/panel.css">
 		<link rel="stylesheet" href="panel.css">
 	</head>
 	<body>
@@ -18,20 +19,29 @@
 		     work's details, the citation being made or edited, the
 		     document's citations and its style. It shows and asks; the
 		     background page (scripts/main.js) changes the document. -->
-		<nav class="tabs" role="tablist">
+		<svg class="symbols" aria-hidden="true" width="0" height="0">
+			<symbol id="i-library" viewBox="0 0 20 20"><path d="M3 3h4v14H3zM10 3v14m3-13 3-1 2 13-3 1zM4 13h2"/></symbol>
+			<symbol id="i-folder" viewBox="0 0 20 20"><path d="M2 5c0-1 .6-1.6 1.6-1.6H8L10 6h6.4C17.5 6 18 7 18 8v7c0 1-.6 1.6-1.6 1.6H3.6C2.5 16.6 2 16 2 15z"/></symbol>
+			<symbol id="i-paper" viewBox="0 0 20 20"><path d="M4 2h8l4 4v12H4zM11 2v5h5m-9 4h6m-6 3h4"/></symbol>
+			<symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></symbol>
+			<symbol id="i-check" viewBox="0 0 20 20"><path d="m3 10 5 5 9-10"/></symbol>
+			<symbol id="i-info" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="M10 6.1v.2M9 9.3h1V14m-1.3 0h2.6"/></symbol>
+		</svg>
+		<nav class="tabs" aria-label="References" role="tablist">
 			<button type="button" role="tab" id="tab-cite" aria-selected="true">Cite</button>
 			<button type="button" role="tab" id="tab-list" aria-selected="false">Citations</button>
 			<button type="button" role="tab" id="tab-style" aria-selected="false">Style</button>
 		</nav>
 		<p id="odt" class="note" hidden>Citations in .odt documents are saved as plain text.</p>
 		<p id="problem" role="alert" hidden></p>
-		<p id="status" class="status" role="status" hidden></p>
+		<p id="status" class="status" role="status" aria-atomic="true" hidden></p>
 
 		<section id="view-cite" class="view">
 			<form id="search-form" class="search" role="search">
+				<svg class="search-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 4.1 4.1"/></svg>
 				<input id="search" type="search" placeholder="Search all libraries" aria-label="Search all libraries" autocomplete="off">
 				<button id="scope-button" type="button" class="scope-button" aria-haspopup="menu" aria-expanded="false" aria-controls="scope-menu" aria-label="Search options">
-					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M4.5 8h7M7 12h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1.5 4.5H7m4 0h3.5M1.5 11.5H4m4 0h6.5"/><circle cx="9" cy="4.5" r="2"/><circle cx="6" cy="11.5" r="2"/></svg>
 				</button>
 				<!-- What a search looks in, as Zotero's search menu: where (the
 				     place being browsed or every library), which fields, and
@@ -51,7 +61,7 @@
 					<nav id="places" class="places" aria-label="Libraries and collections"></nav>
 					<div id="listing" class="listing"></div>
 				</div>
-				<div id="results" class="results" hidden></div>
+				<div id="results" class="results" aria-label="Search results" hidden></div>
 			</div>
 			<section id="cluster" class="cluster" hidden>
 				<h2 id="cluster-title">One citation</h2>

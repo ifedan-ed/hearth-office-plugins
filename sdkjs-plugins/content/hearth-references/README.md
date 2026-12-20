@@ -6,42 +6,33 @@ keeps the bibliography in the document's citation style, and stores every
 citation in Zotero's own Word field format, so a paper stays live for a
 co-author who uses Zotero in Word or LibreOffice, and the reverse.
 
-- Browse: with the search box empty, the Cite tab shows every library
-  the person can read (their own and their teams', marked Shared), each
-  with All items, Unfiled and its collection tree, and the works the
-  document already cites (In this document). A click lists the place's
-  records, 50 at a time (Show more); the tree is read once per panel.
-- Each work shows its title, authors and year, with Insert (cite it now)
-  and + (add it to a citation of several works).
-- Search, as Zotero's search box: the box says what it searches
-  ("Search Handheld echo SR", or "Search all libraries"), and the menu
-  beside it chooses where (the place being browsed or every library),
-  which fields (Title, Creator, Year, or All Fields) and whether PubMed
-  is searched too (scripts/search.js; the fields and PubMed choices are
-  kept for the next panel). Results come in two groups, In your library
-  first, then PubMed, a paper in both shown once. A PubMed paper has
-  Save (into the place chosen in the PubMed group's Save to list, which
-  starts at the place being browsed when the person may edit there, else
-  their own library). A paper already in the library is filed in the
-  chosen collection by Save, never added twice. A PubMed paper inserted
-  without Save is saved the same way first.
-- Details: a work's title (or ⓘ) opens a card over the panel
-  (scripts/details.js) with the whole title, every author, the journal,
-  volume and pages, the DOI and PMID as links and the abstract, and
-  Insert, Add to citation and Save to collection. Esc, ✕ or a press
-  outside closes it.
-- Touch screens: text fields at 16px (no zoom in iOS) and controls 40px
-  tall or more; nothing depends on hover. On a phone the editor's menu
-  has Citations (the phone editors' add-in tabs, Hearth Office's
-  web-apps), and the panel opens over the document.
-- A citation of several works: + on each gathers them into one citation
-  (✓ marks a work in it, a second press takes it out; a row's own Insert
-  hides meanwhile), each with a page, prefix or suffix, or its author
-  left out, then Insert N together: one mark, numbered as the style says
-  ([2–4] in a numeric style).
-- Citation list: each citation has Edit, which opens it in the Cite tab
-  to add works (+) or take them out (×), then Save; the numbers and the
-  bibliography follow.
+- Open **Citations → Insert citation**. In the **Cite** panel, choose
+  a library or collection. **In this document** lists works already
+  cited. Hearth loads the first 50 records and fetches another page
+  when you select **Show more**.
+- **Insert** cites one work at the cursor. To group several works in
+  one citation, choose **Add** on each. **Added** marks a selected work.
+  Choose it again to remove that work. Expand **Page, prefix, suffix**
+  for a page number, surrounding text or to omit the author. Then
+  choose **Insert N together**.
+- Wait for **Citation inserted** before typing on. If the formatter
+  was unavailable after the field was saved, use **Citations → Refresh**
+  to format it and update numbering. No second insertion is needed.
+- The search options choose the current collection or all libraries,
+  which fields to search and whether to include PubMed. The last two
+  preferences carry over to the next panel. The library and PubMed
+  answer independently. Enter starts the search immediately.
+- Choose **Save to** above the PubMed results, then **Save** on a paper.
+  The destination shows the library and collection path. Choose another
+  destination to file the same paper there. Inserting a new PubMed
+  paper also saves it to the selected library.
+- Select a title or the information icon to see authors, the journal,
+  volume, pages, DOI and PMID links, and the abstract if available.
+  Use **Insert**, **Add to citation** or **Save to collection** here too.
+  Escape, the close button and a press outside dismiss the details.
+- On a phone the **Citations** menu opens the panel over the document.
+- Under **Citations** in the panel, choose **Edit** beside a citation.
+  Add or remove works, then **Save** to update the numbers and bibliography.
 - Edit citation, Bibliography, Refresh, Style (the whole document's),
   Citation list (the document's citation marks; a click selects one; Unlink
   turns them into plain text).

@@ -56,23 +56,57 @@
 		return out;
 	}
 
+	// Only Edit needs the cursor's field. Share the one snapshot the
+	// panel needs for its list when it first opens on an edit.
 	async function setup() {
 		const st = await R.citations.style();
-		say('onSetup', { mode: wanted, origin: (window.Asc.plugin.info.options || {}).hearthOrigin || '', style: st.styleID, odt: odt, current: await currentCitation() });
-		say('onDocument', await documentCitations());
+		const mode = wanted;
+		const list = mode === 'edit' ? await documentCitations() : null;
+		const current = list ? await currentCitation(list) : null;
+		say('onSetup', { mode: mode, origin: (window.Asc.plugin.info.options || {}).hearthOrigin || '', style: st.styleID, odt: odt, current: current });
+		say('onDocument', list || await documentCitations());
 	}
 
-	async function currentCitation() {
+	async function currentCitation(snapshot) {
 		const f = await R.doc.current();
 		if (!f || f.kind !== 'citation') return null;
-		const list = await documentCitations();
+		const list = snapshot || await documentCitations();
 		return list.find(function (x) { return x.id === f.id; }) || null;
+	}
+
+	// A field can be on the page even if the formatter is unavailable.
+	// Only offer to retry the write when it has not completed. A toolbar
+	// error or a reply for a closed panel cannot unlock a later write.
+	function writeCitation(change, done) {
+		const owner = panel;
+		serial(async function () {
+			try {
+				await change();
+			} catch (e) {
+				if (panel === owner) say('onWriteFailed', String(e && e.message || e));
+				return;
+			}
+			try {
+				await R.citations.refresh();
+			} catch (e) {
+				if (panel === owner) say('onUnformatted', String(e && e.message || e));
+				say('onDocument', await documentCitations());
+				return;
+			}
+			// Hand back the keyboard before the panel reports success.
+			try {
+				await R.doc.focus();
+			} finally {
+				if (panel === owner) say('onDone', done);
+			}
+			say('onDocument', await documentCitations());
+		});
 	}
 
 	function openPanel(mode) {
 		wanted = mode;
 		if (panel) {
-			serial(async function () { say('onMode', { mode: mode, current: await currentCitation() }); });
+			serial(async function () { say('onMode', { mode: mode, current: mode === 'edit' ? await currentCitation() : null }); });
 			return;
 		}
 		panel = window.HearthPanel.open({
@@ -80,27 +114,15 @@
 			ready: function () { serial(setup); },
 			events: {
 				onInsert: function (items) {
-					serial(async function () {
-						await R.citations.insertCitation(items);
-						// The keyboard goes back to the document before the panel
-						// says it is done, so typing on at once lands in the text.
-						await R.doc.focus();
-						say('onDone', 'inserted');
-						say('onDocument', await documentCitations());
-					});
+					writeCitation(function () { return R.citations.insertCitation(items); }, 'inserted');
 				},
 				onEdit: function (x) {
-					serial(async function () {
+					writeCitation(async function () {
 						const all = await R.doc.fields();
 						const f = all.find(function (y) { return y.id === x.id; });
-						if (!f) return;
+						if (!f || f.kind !== 'citation') throw new Error('This citation is no longer in the document.');
 						await R.citations.editCitation(f.id, f.value, x.items);
-						// The keyboard goes back to the document before the panel
-						// says it is done, so typing on at once lands in the text.
-						await R.doc.focus();
-						say('onDone', 'edited');
-						say('onDocument', await documentCitations());
-					});
+					}, 'edited');
 				},
 				onSelect: function (id) { serial(function () { return R.doc.select(id); }); },
 				// onEditOne: a citation's Edit in the panel's list: the mark is

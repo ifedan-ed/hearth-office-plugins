@@ -6,12 +6,11 @@
 // their teams'), each with All items, Unfiled and its collection tree,
 // and above them the works this document already cites. A click on a
 // place lists its records, a page at a time; each row has Insert (cite it
-// now) and + (add it to the citation being made).
+// now) and Add (combine works in one citation).
 //
 // The tree comes from Hearth once per panel (op "tree"); a place's rows
-// come by page (op "items", 50 at a time, Hearth keeping the rest of the
-// list in memory), so a large library opens as fast as a small one. The
-// rows carry no citation data: the panel asks for it (by record id, or by
+// come by page (op "items", 50 at a time) so opening the panel does not
+// fetch the entire library. The panel asks for citation data (by id, or by
 // the item URI for the document's own citations) only when it cites.
 (function (window, document) {
 	'use strict';
@@ -20,12 +19,15 @@
 	const el = function (id) { return document.getElementById(id); };
 
 	let bridge = null;
-	let hooks = null;      // { row(entry): li }
+	let hooks = null;      // { row, placeChanged, icon }
 	let libs = null;       // the tree: [{ id, name, team, can, items, collections: [{ id, parent, name, items }] }]
 	let docItems = [];     // the document's cited works: [{ key (URI), title, author, year }]
 	let place = null;      // { kind: 'doc' | 'all' | 'unfiled' | 'collection', library, collection, name }
 	let open = {};         // which libraries and collections are opened in the tree, by 'l5' / 'c11'
 	let listSeq = 0;
+	let pageRequest = null;
+	let treeSeq = 0;
+	let loading = false;
 
 	function node(tag, cls, text) {
 		const n = document.createElement(tag);
@@ -53,23 +55,33 @@
 	// load reads the libraries and their collections once, and picks the
 	// first place: the document's citations when it has any, else the
 	// person's own library.
-	async function load() {
-		if (libs) return;
+	async function load(refresh) {
+		if (!refresh && (libs || loading)) return;
+		const seq = ++treeSeq;
+		loading = true;
 		const box = el('places');
-		box.textContent = '';
-		box.appendChild(node('p', 'muted', 'Loading your libraries…'));
+		if (!libs) box.replaceChildren(node('p', 'muted loading', 'Loading your libraries…'));
 		try {
-			libs = await bridge.ask('tree', {});
+			const next = await bridge.ask('tree', {});
+			if (seq !== treeSeq) return;
+			libs = next;
 		} catch (e) {
-			box.textContent = '';
-			box.appendChild(node('p', 'error', e.message));
+			if (seq !== treeSeq) return;
+			const retry = node('button', 'retry', 'Try again');
+			retry.type = 'button';
+			retry.addEventListener('click', function () { load(refresh); });
+			box.replaceChildren(node('p', 'error', e.message), retry);
 			return;
+		} finally {
+			if (seq === treeSeq) loading = false;
 		}
 		libs.forEach(function (l, i) { if (!(('l' + l.id) in open)) open['l' + l.id] = i === 0; });
 		if (!place) place = docItems.length ? docPlace() : libs.length ? allPlace(libs[0]) : null;
 		drawTree();
-		list();
-		if (hooks.placeChanged) hooks.placeChanged();
+		// Updating a count is not a change of place. Keep the search, its
+		// results, focus and chosen Save to destination after a save.
+		if (!el('browse').hidden) list();
+		if (!refresh) hooks.placeChanged();
 	}
 
 	function docPlace() { return { kind: 'doc', name: 'In this document' }; }
@@ -82,10 +94,11 @@
 	// placeRow is one clickable line of the tree.
 	function placeRow(p, label, count, depth, toggle) {
 		const li = node('li', 'place' + (same(p, place) ? ' current' : ''));
-		li.style.paddingLeft = (depth * 14) + 'px';
+		li.style.paddingLeft = (Math.min(depth, 4) * 11) + 'px';
+		li.dataset.kind = p.kind;
 		const caret = node('button', 'caret', toggle ? (toggle.opened ? '▾' : '▸') : '');
 		caret.type = 'button';
-		caret.tabIndex = -1;
+		if (toggle) caret.setAttribute('aria-expanded', String(!!toggle.opened));
 		if (toggle) {
 			caret.setAttribute('aria-label', (toggle.opened ? 'Close ' : 'Open ') + label);
 			caret.addEventListener('click', function (e) { e.stopPropagation(); open[toggle.key] = !toggle.opened; drawTree(); });
@@ -93,6 +106,8 @@
 		li.appendChild(caret);
 		const b = node('button', 'place-name');
 		b.type = 'button';
+		b.title = label;
+		b.appendChild(hooks.icon(p.kind === 'all' ? 'library' : p.kind === 'collection' ? 'folder' : 'paper'));
 		b.appendChild(node('span', 'label', label));
 		if (count !== undefined && count !== null) b.appendChild(node('span', 'count', String(count)));
 		if (same(p, place)) b.setAttribute('aria-current', 'true');
@@ -151,9 +166,18 @@
 		return out;
 	}
 
+	// Abandon only pending reads. A save is never cancelled as a
+	// side effect of moving to another collection or typing again.
+	function stop() {
+		listSeq++;
+		if (pageRequest) pageRequest.abort();
+		pageRequest = null;
+	}
+
 	// list draws the current place's first page.
 	function list() {
-		const seq = ++listSeq;
+		stop();
+		const seq = listSeq;
 		const box = el('listing');
 		box.textContent = '';
 		if (!place) {
@@ -173,13 +197,14 @@
 	// more adds the page from offset to ul, and a Show more button when
 	// there are rows after it. q: words to search the place with ('' for
 	// all its rows); quick: in titles, creators and years only; counted:
-	// told the number of matches once the first page is in.
+	// told the number of matches and each page of rows as it arrives.
 	async function more(seq, ul, offset, q, quick, counted) {
-		const loading = node('li', 'muted', 'Loading…');
+		const loading = node('li', 'muted loading', 'Loading…');
 		ul.appendChild(loading);
 		let page;
 		try {
-			page = await bridge.ask('items', scopeArgs({ q: q || '', quick: !!quick, offset: offset, limit: PAGE }));
+			pageRequest = new AbortController();
+			page = await bridge.request('items', scopeArgs({ q: q || '', quick: !!quick, offset: offset, limit: PAGE }), { signal: pageRequest.signal });
 		} catch (e) {
 			loading.remove();
 			if (seq === listSeq) ul.appendChild(node('li', 'error', e.message));
@@ -187,7 +212,7 @@
 		}
 		loading.remove();
 		if (seq !== listSeq) return;
-		if (offset === 0 && counted) counted(page.total);
+		if (counted) counted(page.total, page.items);
 		if (!page.total) ul.appendChild(node('li', 'muted empty', q ? 'No matches' : 'No references here'));
 		page.items.forEach(function (r) { ul.appendChild(hooks.row(entryOfRow(r))); });
 		const next = offset + page.items.length;
@@ -195,7 +220,7 @@
 			const li = node('li', 'more-row');
 			const b = node('button', '', 'Show more (' + (page.total - next) + ')');
 			b.type = 'button';
-			b.addEventListener('click', function () { li.remove(); more(seq, ul, next, q, quick); });
+			b.addEventListener('click', function () { li.remove(); more(seq, ul, next, q, quick, counted); });
 			li.appendChild(b);
 			ul.appendChild(li);
 		}
@@ -246,7 +271,7 @@
 		searchHere: searchHere,
 		canEdit: canEdit,
 		// stop drops a list still loading (a search took over).
-		stop: function () { listSeq++; },
+		stop: stop,
 		redraw: list,
 		// saveTarget is where a paper from PubMed is saved: the library
 		// (and collection) being browsed when the person may edit there;
@@ -276,6 +301,6 @@
 		},
 		// reload reads the tree again (its counts changed after a save) and
 		// lists the place again, keeping what is opened.
-		reload: function () { libs = null; return load(); },
+		reload: function () { return load(true); },
 	};
 })(window, document);

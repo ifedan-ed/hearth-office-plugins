@@ -30,10 +30,14 @@
 		el('problem').hidden = !text;
 	}
 
-	function status(text) {
-		el('status').textContent = text || '';
-		el('status').hidden = !text;
-		if (text) setTimeout(function () { if (el('status').textContent === text) status(''); }, 3000);
+	let statusTimer;
+	function status(text, pending) {
+		clearTimeout(statusTimer);
+		const box = el('status');
+		box.textContent = text || '';
+		box.hidden = !text;
+		box.classList.toggle('loading', !!pending);
+		if (text && !pending) statusTimer = setTimeout(function () { status(''); }, 3000);
 	}
 
 	function node(tag, cls, text) {
@@ -41,6 +45,18 @@
 		if (cls) n.className = cls;
 		if (text !== undefined) n.textContent = text;
 		return n;
+	}
+
+	// Each glyph is defined once in panel.html. Controls carry the
+	// accessible name, so decorative icons stay out of it.
+	function icon(id) {
+		const ns = 'http://www.w3.org/2000/svg';
+		const svg = document.createElementNS(ns, 'svg');
+		const use = document.createElementNS(ns, 'use');
+		use.setAttribute('href', '#i-' + id);
+		svg.setAttribute('aria-hidden', 'true');
+		svg.appendChild(use);
+		return svg;
 	}
 
 	function show(view) {
@@ -65,8 +81,8 @@
 	}
 
 	// row is one work's line: its title (which opens the details), authors
-	// and year, journal; Insert cites it at once, + adds it to the citation
-	// being made, and a PubMed paper has Save (into Save to's place).
+	// and year, journal; Insert cites it at once, Add includes it in the group
+	// and a PubMed paper has Save (into Save to's place).
 	function row(e) {
 		const li = node('li', 'result');
 		li.dataset.key = e.key || '';
@@ -75,6 +91,7 @@
 		const text = node('div', 'text');
 		const t = node('button', 'title', e.title || '(no title)');
 		t.type = 'button';
+		t.title = e.title || 'Details';
 		t.setAttribute('aria-haspopup', 'dialog');
 		t.addEventListener('click', function () { details.open(e, t); });
 		text.appendChild(t);
@@ -83,15 +100,32 @@
 		if (e.source) text.appendChild(node('span', 'source', e.source));
 		const acts = node('div', 'acts');
 		acts.appendChild(button('Insert', 'Insert: ' + (e.title || ''), function (b) { citeNow(e, b); }, 'primary insert-now'));
-		acts.appendChild(button('+', 'Add to the citation: ' + (e.title || ''), function () { pick(e); }, 'icon-btn plus'));
-		if (picked(e)) { li.classList.add('added'); acts.lastChild.textContent = '✓'; }
-		// Save on every PubMed paper: one already in the library is filed in
-		// the collection chosen in Save to (never added twice).
-		if (e.pmid) acts.appendChild(button('Save', 'Save to your library: ' + (e.title || ''), function (b) { save(e, b); }));
-		acts.appendChild(button('ⓘ', 'Details: ' + (e.title || ''), function (b) { details.open(e, b); }, 'icon-btn info'));
+		const add = button('', 'Add to the citation: ' + (e.title || ''), function () { pick(e); }, 'plus');
+		const selected = picked(e);
+		togglePicked(add, selected);
+		if (selected) li.classList.add('added');
+		acts.appendChild(add);
+		if (e.pmid) {
+			const action = button('Save', 'Save to your library: ' + (e.title || ''), function () { save(e); }, 'save-paper');
+			drawSave(action, e.pmid);
+			acts.appendChild(action);
+		}
+		const info = button('', 'Details: ' + (e.title || ''), function (b) { details.open(e, b); }, 'info');
+		info.title = 'Details';
+		info.appendChild(icon('info'));
+		info.setAttribute('aria-haspopup', 'dialog');
+		acts.appendChild(info);
 		li.appendChild(text);
 		li.appendChild(acts);
 		return li;
+	}
+
+	// The Add button toggles one work in the group. The adjacent
+	// Insert button makes a single citation immediately.
+	function togglePicked(b, added) {
+		b.setAttribute('aria-pressed', String(!!added));
+		b.replaceChildren(icon(added ? 'check' : 'plus'), added ? 'Added' : 'Add');
+		b.title = added ? 'Remove from citation' : 'Combine works in one citation';
 	}
 
 	// picked says whether a work is in the citation being made.
@@ -111,10 +145,38 @@
 	// group's Save to list, which starts at the place being browsed (when
 	// the person may edit there; else their own library).
 	let saveTo = null;
+	const saving = new Map();
+	const saved = new Map();
+	function destination(pmid, to) {
+		return [pmid, to && to.library, to && to.collection].join('/');
+	}
+
+	// Save belongs to a paper and a destination. Changing collections
+	// makes it available again, without losing the previous result.
+	function drawSave(b, pmid) {
+		const pending = saving.has(pmid);
+		const done = saved.has(destination(pmid, saveTo));
+		b.disabled = !saveTo || pending || done;
+		b.setAttribute('aria-busy', String(pending));
+		b.textContent = pending ? 'Saving…' : done ? 'Saved' : 'Save';
+		b.title = saveTo ? (done ? 'Saved to ' : 'Save to ') + saveTo.label : 'No writable library';
+		b.classList.toggle('saved', done);
+	}
+
+	function updateSaves() {
+		document.querySelectorAll('#results .save-paper').forEach(function (b) {
+			drawSave(b, b.closest('.result').dataset.pmid);
+		});
+	}
 
 	function saveToPicker() {
 		const lab = node('label', 'save-to');
-		lab.appendChild(node('span', '', 'Save to'));
+		lab.appendChild(node('span', 'destination-label', 'Save to'));
+		// Native selects truncate the path in a narrow panel. Keep the
+		// real select over a wrapping copy of the selected option.
+		const name = node('span', 'destination');
+		name.setAttribute('aria-hidden', 'true');
+		lab.appendChild(name);
 		const sel = node('select');
 		sel.setAttribute('aria-label', 'Save PubMed papers to');
 		const all = browse.targets();
@@ -126,8 +188,13 @@
 			sel.appendChild(o);
 		});
 		if (!all.length) sel.disabled = true;
-		sel.addEventListener('change', function () { saveTo = all[Number(sel.value)] || null; });
-		saveTo = all[Number(sel.value)] || saveTo;
+		function select() {
+			saveTo = all[Number(sel.value)] || null;
+			name.textContent = saveTo ? saveTo.label : 'No writable library';
+			updateSaves();
+		}
+		sel.addEventListener('change', select);
+		select();
 		lab.appendChild(sel);
 		return lab;
 	}
@@ -135,31 +202,39 @@
 	// save adds a PubMed paper to the library and collection chosen in
 	// Save to (or to target, from the details card). The row then holds
 	// the library's record. done(ok) is told the outcome.
-	async function save(e, b, target, done) {
+	async function save(e, target, done) {
 		const to = target || saveTo || browse.saveTarget();
-		if (b) { b.disabled = true; b.textContent = 'Saving…'; }
+		if (saving.has(e.pmid) || !to) {
+			if (done) done(false);
+			return;
+		}
+		const request = bridge.ask('addPubMed', { pmids: [e.pmid], library: to.library, collection: to.collection }, 45000);
+		saving.set(e.pmid, request);
+		updateSaves();
 		problem('');
 		try {
-			const added = await bridge.ask('addPubMed', { pmids: [e.pmid], library: to ? to.library : 0, collection: to ? to.collection : 0 }, 45000);
+			const added = await request;
 			const a = added.find(function (x) { return x.pmid === e.pmid; });
-			if (!a || !a.uri) throw new Error('Hearth did not save the paper.');
+			if (!a || !a.uri || !a.csl) throw new Error('Hearth did not save the paper.');
 			e.item = { id: a.id, uri: a.uri, csl: a.csl };
 			e.rec = a.id;
-			if (b) b.textContent = 'Saved';
-			status('Saved to ' + (to ? to.name : 'My library'));
+			saved.set(destination(e.pmid, to), e.item);
+			if (!writing) status('Saved to ' + to.name);
 			browse.reload();
 			if (done) done(true);
 		} catch (err) {
-			if (b) { b.disabled = false; b.textContent = 'Save'; }
-			problem('Could not save the paper: ' + err.message);
+			problem(err.message || 'Could not save the paper.');
 			if (done) done(false);
+		} finally {
+			saving.delete(e.pmid);
+			updateSaves();
 		}
 	}
 
 	// fileIn puts a work into a collection (the details card's Save to
 	// collection): a PubMed paper is saved there, a library record filed.
 	async function fileIn(e, to, done) {
-		if (e.pmid && !e.item) return save(e, null, to, done);
+		if (e.pmid) return save(e, to, done);
 		problem('');
 		try {
 			await bridge.ask('file', { id: e.rec, library: to.library, collection: to.collection });
@@ -187,24 +262,28 @@
 
 	// --- The citation being made or edited ------------------------------
 
-	function drawCluster() {
-		el('cluster').hidden = cluster.length === 0 && !editing;
-		const n = cluster.length;
-		el('cluster-title').textContent = (editing ? 'Edit citation' : 'One citation') + (n ? ': ' + n + (n === 1 ? ' work' : ' works') : '');
-		el('insert').textContent = editing ? 'Save' : n > 1 ? 'Insert ' + n + ' together' : 'Insert';
-		el('insert').disabled = n === 0;
-		// While works are being gathered (or a citation edited), a row's
-		// own Insert would make a second citation beside the group: rows
-		// offer only +, and show which works are in the group.
-		document.body.classList.toggle('grouping', n > 0 || !!editing);
+	function markPicked() {
 		const inGroup = new Set(cluster.map(function (c) { return c.key; }));
 		const ids = new Set(cluster.map(function (c) { return c.item && c.item.id; }).filter(Boolean));
 		document.querySelectorAll('.result[data-key]').forEach(function (r) {
 			const added = inGroup.has(r.dataset.key) || (r.dataset.rec && ids.has(Number(r.dataset.rec)));
 			r.classList.toggle('added', !!added);
 			const plus = r.querySelector('.plus');
-			if (plus) plus.textContent = added ? '✓' : '+';
+			if (plus) togglePicked(plus, added);
 		});
+	}
+
+	function drawCluster() {
+		el('cluster').hidden = cluster.length === 0 && !editing;
+		const n = cluster.length;
+		el('cluster-title').textContent = (editing ? 'Edit citation' : 'One citation') + (n ? ': ' + n + (n === 1 ? ' work' : ' works') : '');
+		el('insert').textContent = editing ? 'Save' : n > 1 ? 'Insert ' + n + ' together' : 'Insert';
+		el('insert').disabled = n === 0 || !!opening || writing;
+		// While works are being gathered (or a citation edited), a row's
+		// own Insert would make a second citation beside the group: rows
+		// offer only Add, and show which works are in the group.
+		document.body.classList.toggle('grouping', n > 0 || !!editing);
+		markPicked();
 		const list = el('cluster-items');
 		list.innerHTML = '';
 		cluster.forEach(function (c, i) {
@@ -253,31 +332,62 @@
 	// read by id, and the document's own citations by their URI (one not
 	// in Hearth keeps the data the document holds).
 	async function complete(entries) {
-		const to = saveTo || browse.saveTarget();
-		const fromPubMed = entries.filter(function (c) { return !c.item && c.pmid && !c.rec; });
-		if (fromPubMed.length) {
-			const added = await bridge.ask('addPubMed', { pmids: fromPubMed.map(function (c) { return c.pmid; }), library: to ? to.library : 0, collection: to ? to.collection : 0 }, 45000);
-			fromPubMed.forEach(function (c) {
-				const a = added.find(function (x) { return x.pmid === c.pmid; });
-				if (a) c.item = { id: a.id, uri: a.uri, csl: a.csl };
-			});
-			browse.reload();
-		}
-		const byId = entries.filter(function (c) { return !c.item && c.rec; });
-		if (byId.length) {
-			const got = await bridge.ask('resolveIds', { ids: byId.map(function (c) { return c.rec; }) });
-			byId.forEach(function (c) { const r = got[String(c.rec)]; if (r) c.item = { id: r.id, uri: r.uri, csl: r.csl }; });
-		}
-		const byURI = entries.filter(function (c) { return !c.item && c.uri; });
-		if (byURI.length) {
-			const got = await bridge.ask('resolve', { uris: byURI.map(function (c) { return c.uri; }) });
-			byURI.forEach(function (c) {
-				const r = got[c.uri];
-				c.item = r ? { id: r.id, uri: r.uri, csl: r.csl } : { id: c.cid || c.uri, uri: c.uri, csl: c.csl || { title: c.title } };
-			});
-		}
+		const results = await Promise.allSettled([
+			saveNew(entries.filter(function (c) { return !c.item && c.pmid && !c.rec; })),
+			records(entries.filter(function (c) { return !c.item && c.rec; })),
+			documentItems(entries.filter(function (c) { return !c.item && c.uri && !c.rec && !c.pmid; })),
+		]);
+		// A save can still be in flight when an unrelated lookup fails.
+		// Finish all three before offering a retry.
+		for (const r of results) if (r.status === 'rejected') throw r.reason;
 		const missing = entries.filter(function (c) { return !c.item; });
 		if (missing.length) throw new Error('Not found in your libraries: ' + missing.map(function (c) { return c.title; }).join('; '));
+	}
+
+	async function saveNew(papers) {
+		if (!papers.length) return;
+		const to = saveTo || browse.saveTarget() || browse.targets()[0];
+		if (!to) throw new Error('Choose a writable library to save this paper.');
+		const fresh = [];
+		for (const c of papers) {
+			// A click on Insert just after Save shares the same reply.
+			const pending = saving.get(c.pmid);
+			if (pending) await pending;
+			const item = saved.get(destination(c.pmid, to));
+			if (item) {
+				c.item = item;
+				c.rec = item.id;
+			} else if (!c.item) {
+				fresh.push(c);
+			}
+		}
+		if (!fresh.length) return;
+		const added = await bridge.ask('addPubMed', { pmids: fresh.map(function (c) { return c.pmid; }), library: to.library, collection: to.collection }, 45000);
+		fresh.forEach(function (c) {
+			const a = added.find(function (x) { return x.pmid === c.pmid; });
+			if (a && a.uri && a.csl) {
+				c.rec = a.id;
+				c.item = { id: a.id, uri: a.uri, csl: a.csl };
+				saved.set(destination(c.pmid, to), c.item);
+			}
+		});
+		updateSaves();
+		browse.reload();
+	}
+
+	async function records(group) {
+		if (!group.length) return;
+		const got = await bridge.ask('resolveIds', { ids: group.map(function (c) { return c.rec; }) });
+		group.forEach(function (c) { const r = got[String(c.rec)]; if (r) c.item = { id: r.id, uri: r.uri, csl: r.csl }; });
+	}
+
+	async function documentItems(group, signal) {
+		if (!group.length) return;
+		const got = await bridge.request('resolve', { uris: group.map(function (c) { return c.uri; }) }, { signal: signal });
+		group.forEach(function (c) {
+			const r = got[c.uri];
+			c.item = r ? { id: r.id, uri: r.uri, csl: r.csl } : { id: c.cid || c.uri, uri: c.uri, csl: c.csl || { title: c.title } };
+		});
 	}
 
 	function asItems(entries) {
@@ -286,59 +396,94 @@
 		});
 	}
 
-	// commit hands the citation being made (or edited) over.
-	async function commit() {
+	// Keep each insert or edit locked until the editor reports an
+	// outcome, including the time taken to write and format the fields.
+	// Keep the picked works and their page numbers on a failed lookup.
+	let writing = false;
+	let submitter = null;
+	function endWrite() {
+		if (!writing) return;
+		writing = false;
+		if (submitter) submitter.disabled = false;
+		submitter = null;
+		el('view-cite').inert = false;
+		el('view-cite').removeAttribute('aria-busy');
+		status('');
+	}
+
+	async function write(entries, edit, button) {
+		if (writing || !entries.length) return;
+		writing = true;
 		problem('');
-		el('insert').disabled = true;
+		submitter = button;
+		button.disabled = true;
+		el('view-cite').inert = true;
+		el('view-cite').setAttribute('aria-busy', 'true');
+		status(edit ? 'Saving citation…' : 'Inserting citation…', true);
 		try {
-			await complete(cluster);
+			await complete(entries);
+			if (edit) send('onEdit', { id: edit.id, items: asItems(entries) });
+			else send('onInsert', asItems(entries));
 		} catch (e) {
+			endWrite();
 			problem(e.message);
-			el('insert').disabled = false;
-			return;
 		}
-		if (editing) send('onEdit', { id: editing.id, items: asItems(cluster) });
-		else send('onInsert', asItems(cluster));
 	}
 
-	// citeNow inserts one work as a citation of its own (a row's Insert).
-	async function citeNow(e, b) {
-		problem('');
-		const entry = { item: e.item, pmid: e.pmid, rec: e.rec, uri: e.uri, cid: e.cid, csl: e.csl, title: e.title };
-		b.disabled = true;
-		try {
-			await complete([entry]);
-		} catch (err) {
-			problem(err.message);
-			b.disabled = false;
-			return;
-		}
-		if (entry.item) { e.item = entry.item; e.rec = e.rec || entry.item.id; }
-		send('onInsert', asItems([entry]));
-		setTimeout(function () { b.disabled = false; }, 800);
+	function commit() {
+		write(cluster, editing, el('insert'));
 	}
 
-	// startEdit fills the citation from the one the cursor is in.
+	function citeNow(e, b) {
+		if (editing || cluster.length) return;
+		write([e], null, b);
+	}
+
+	// Use the document's copy immediately. Look up the current library
+	// records together and keep the original for works held elsewhere.
+	// Once the person has moved to another citation, a late reply has
+	// no effect on the new group.
+	let opening;
 	async function startEdit(current) {
-		editing = current;
-		cluster = [];
-		if (current) {
-			try {
-				const got = await bridge.ask('resolve', { uris: current.items.map(function (i) { return i.key; }) });
-				current.items.forEach(function (i) {
-					const r = got[i.key];
-					// A work Hearth does not hold keeps the record the document has.
-					cluster.push({ item: r ? { id: r.id, uri: r.uri, csl: r.csl } : { id: i.id || i.key, uri: i.key, csl: i.csl || { title: i.title } },
-						key: i.key, title: i.title, sub: [i.author, i.year].filter(Boolean).join(' · '),
-						locator: i.locator, prefix: i.prefix, suffix: i.suffix, suppressAuthor: i.suppressAuthor });
-				});
-			} catch (e) {
-				problem(e.message);
-			}
-		} else {
-			problem('Put the cursor in a citation to edit it.');
+		if (writing) return;
+		if (opening) {
+			opening.abort();
+			opening = null;
+			status('');
 		}
+		problem('');
+		editing = current;
+		cluster = current ? current.items.map(function (i) {
+			return {
+				item: null, key: i.key, uri: i.key, cid: i.id, csl: i.csl, title: i.title,
+				sub: [i.author, i.year].filter(Boolean).join(' · '),
+				locator: i.locator, prefix: i.prefix, suffix: i.suffix, suppressAuthor: i.suppressAuthor,
+			};
+		}) : [];
 		drawCluster();
+		if (!current) {
+			problem('Put the cursor in a citation to edit it.');
+			return;
+		}
+		const read = new AbortController();
+		opening = read;
+		const items = cluster.slice();
+		el('insert').disabled = true;
+		status('Reading citation…', true);
+		try {
+			await documentItems(items, read.signal);
+		} catch (e) {
+			if (editing === current) problem(e.message);
+		} finally {
+			if (opening === read) {
+				opening = null;
+				status('');
+				if (editing === current) {
+					el('insert').disabled = cluster.length === 0;
+					markPicked();
+				}
+			}
+		}
 	}
 
 	// --- The document's citations -------------------------------------
@@ -411,16 +556,13 @@
 		el('tab-cite').addEventListener('click', function () { show('cite'); });
 		el('tab-list').addEventListener('click', function () { show('list'); });
 		el('tab-style').addEventListener('click', function () { show('style'); });
-		let t = 0;
-		el('search').addEventListener('input', function () {
-			clearTimeout(t);
-			const q = el('search').value;
-			t = setTimeout(function () { finder.run(q); }, 300);
+		el('search').addEventListener('input', function (e) {
+			if (!e.isComposing) finder.run(el('search').value, true);
 		});
-		browse.init(bridge, { row: row, placeChanged: placeChanged });
+		browse.init(bridge, { row: row, placeChanged: placeChanged, icon: icon });
 		finder.init(bridge, browse, { row: row, saveToPicker: saveToPicker });
 		details.init(bridge, browse, { insert: citeNow, pick: pick, picked: picked, save: fileIn });
-		el('search-form').addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(t); finder.run(el('search').value); });
+		el('search-form').addEventListener('submit', function (e) { e.preventDefault(); finder.run(el('search').value); });
 		// Escape closes what is over the panel first (the details card, the
 		// search menu), and only then the panel (HearthPanel.page).
 		window.addEventListener('keydown', function (e) {
@@ -429,7 +571,16 @@
 			if (finder.usedEscape()) { e.preventDefault(); e.stopPropagation(); }
 		}, true);
 		el('insert').addEventListener('click', commit);
-		el('cancel').addEventListener('click', function () { cluster = []; editing = null; drawCluster(); });
+		el('cancel').addEventListener('click', function () {
+			if (opening) {
+				opening.abort();
+				opening = null;
+				status('');
+			}
+			cluster = [];
+			editing = null;
+			drawCluster();
+		});
 		el('refresh').addEventListener('click', function () { send('onRefresh'); });
 		el('unlink').addEventListener('click', function () { el('unlink-ask').hidden = false; });
 		el('unlink-no').addEventListener('click', function () { el('unlink-ask').hidden = true; });
@@ -450,7 +601,15 @@
 		if (m.mode === 'edit') startEdit(m.current);
 	});
 	window.Asc.plugin.attachEvent('onDocument', function (list) { drawDocument(list); browse.setDocument(list); });
-	window.Asc.plugin.attachEvent('onProblem', function (text) { problem(text); el('insert').disabled = cluster.length === 0; });
+	window.Asc.plugin.attachEvent('onProblem', problem);
+	window.Asc.plugin.attachEvent('onWriteFailed', function (text) { endWrite(); problem(text); });
+	window.Asc.plugin.attachEvent('onUnformatted', function (text) {
+		endWrite();
+		cluster = [];
+		editing = null;
+		drawCluster();
+		problem('Citation saved. Use Citations → Refresh to finish formatting. ' + text);
+	});
 	// giveBack hands the keyboard back to the document after an insert or
 	// an edit. The click on Insert put the browser's focus in this panel's
 	// frame; the editor focusing its own input does not take it back from
@@ -463,7 +622,11 @@
 
 	window.Asc.plugin.attachEvent('onDone', function (what) {
 		const words = { inserted: 'Citation inserted', edited: 'Citation saved', styled: 'Style applied', refreshed: 'Citations updated', current: 'Citations are up to date' };
-		if (what === 'inserted' || what === 'edited') giveBack();
+		if (what === 'inserted' || what === 'edited') {
+			endWrite();
+			giveBack();
+		}
+		if (what === 'refreshed' || what === 'current' || what === 'styled') problem('');
 		status(words[what] || '');
 		if (what === 'inserted' || what === 'edited') {
 			cluster = [];

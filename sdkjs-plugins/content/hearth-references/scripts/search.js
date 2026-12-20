@@ -149,6 +149,7 @@
 		const head = node('div', 'group-head');
 		const h = node('h2', '', title);
 		const n = node('span', 'count');
+		n.setAttribute('aria-live', 'polite');
 		head.appendChild(h);
 		head.appendChild(n);
 		sec.appendChild(head);
@@ -157,17 +158,22 @@
 		return { sec: sec, head: head, list: ul, count: function (k) { n.textContent = String(k); } };
 	}
 
-	// run shows, for words q, the library's records and then PubMed's
-	// papers; with no words, the libraries and the place's records come
-	// back.
-	async function run(q) {
+	let libraryTimer, pubmedTimer, active;
+
+	// Each keystroke retires both answers immediately. Show the library
+	// promptly; give a person still typing the usual pause before asking
+	// PubMed. Enter and explicit menu changes start both searches at once.
+	function run(q, typing) {
+		clearTimeout(libraryTimer);
+		clearTimeout(pubmedTimer);
+		if (active) active.abort();
 		const mine = ++seq;
 		const box = el('results');
-		box.textContent = '';
 		const want = !!q.trim();
 		drawBox();
 		el('browse').hidden = want;
 		box.hidden = !want;
+		box.replaceChildren();
 		if (!want) {
 			if (searching) browse.redraw();
 			searching = false;
@@ -175,53 +181,87 @@
 		}
 		searching = true;
 		browse.stop();
+		active = new AbortController();
+		const signal = active.signal;
+		el('cite-scroll').scrollTop = 0;
 		const quick = opt.fields === 'quick';
 		const lib = group('In your library');
+		const pending = node('li', 'muted loading', 'Searching…');
+		lib.list.appendChild(pending);
 		box.appendChild(lib.sec);
-		let pm = null;
-		if (opt.pubmed) {
-			pm = group('PubMed');
-			pm.sec.insertBefore(hooks.saveToPicker(), pm.list);
-			pm.list.appendChild(node('li', 'muted', 'Searching…'));
-			box.appendChild(pm.sec);
-		}
+		const pm = opt.pubmed ? group('PubMed') : null;
 		const seen = new Set();
-		if (here()) {
-			browse.searchHere(lib.list, q, quick, lib.count);
-		} else {
+		let papers = null;
+		function received(total, rows) {
+			if (mine !== seq) return;
+			lib.count(total);
+			for (const r of rows) {
+				if (r.pmid) seen.add('pmid:' + r.pmid);
+				if (r.doi) seen.add('doi:' + r.doi.toLowerCase());
+			}
+			if (papers) reconcile(pm, papers, seen);
+		}
+		libraryTimer = setTimeout(async function () {
+			if (mine !== seq) return;
+			if (here()) {
+				pending.remove();
+				browse.searchHere(lib.list, q, quick, received);
+				return;
+			}
 			try {
-				const found = await bridge.ask('search', { q: q, quick: quick });
+				const found = await bridge.request('search', { q: q, quick: quick }, { signal: signal });
 				if (mine !== seq) return;
-				lib.count(found.length);
+				received(found.length, found);
 				if (!found.length) lib.list.appendChild(node('li', 'muted empty', 'No matches'));
 				found.forEach(function (r) {
-					if (r.pmid) seen.add('pmid:' + r.pmid);
-					if (r.doi) seen.add('doi:' + r.doi.toLowerCase());
 					lib.list.appendChild(hooks.row({ item: { id: r.id, uri: r.uri, csl: r.csl }, rec: r.id, library: r.library, key: 'rec:' + r.id,
 						title: r.title, sub: [r.authors, r.year].filter(Boolean).join(' · '), journal: r.container || '' }));
 				});
 			} catch (e) {
 				if (mine === seq) lib.list.appendChild(node('li', 'error', e.message));
+			} finally {
+				pending.remove();
 			}
-		}
+		}, typing ? 120 : 0);
 		if (!pm) return;
-		try {
-			const got = await bridge.ask('pubmed', { q: q }, 45000);
-			if (mine !== seq) return;
-			pm.list.textContent = '';
-			const shown = got.papers.filter(function (x) { return !seen.has('pmid:' + x.pmid) && !(x.doi && seen.has('doi:' + x.doi.toLowerCase())); });
-			pm.count(shown.length);
-			if (!shown.length) pm.list.appendChild(node('li', 'muted empty', 'No other papers in PubMed'));
-			shown.forEach(function (x) {
-				const inLib = x.records && x.records.length;
-				pm.list.appendChild(hooks.row({ item: null, pmid: x.pmid, rec: inLib ? x.records[0] : 0, key: inLib ? 'rec:' + x.records[0] : 'pmid:' + x.pmid,
-					title: x.title, sub: [pmAuthors(x), x.year].filter(Boolean).join(' · '), journal: x.journal, paper: x,
-					source: inLib ? 'In your library' : '' }));
-			});
-		} catch (e) {
-			if (mine !== seq) return;
-			pm.list.textContent = '';
-			pm.list.appendChild(node('li', 'error', e.message));
+		pm.list.appendChild(node('li', 'muted loading', 'Searching…'));
+		box.appendChild(pm.sec);
+		pubmedTimer = setTimeout(async function () {
+			try {
+				const got = await bridge.request('pubmed', { q: q }, { signal: signal, timeoutMs: 45000 });
+				if (mine !== seq) return;
+				pm.list.replaceChildren();
+				papers = got.papers.map(function (x) {
+					const rec = x.records && x.records[0];
+					const row = hooks.row({ item: null, pmid: x.pmid, rec: rec || 0, key: rec ? 'rec:' + rec : 'pmid:' + x.pmid,
+						title: x.title, sub: [pmAuthors(x), x.year].filter(Boolean).join(' · '), journal: x.journal, paper: x,
+						source: rec ? 'In your library' : '' });
+					pm.list.appendChild(row);
+					return { paper: x, row: row };
+				});
+				reconcile(pm, papers, seen);
+			} catch (e) {
+				if (mine === seq) pm.list.replaceChildren(node('li', 'error', e.message));
+			}
+		}, typing ? 300 : 0);
+	}
+
+	// Either source can finish first. Suppress papers in the library
+	// results without redrawing the rest or removing a row in use.
+	function reconcile(pm, papers, seen) {
+		for (const entry of papers) {
+			const x = entry.paper;
+			const duplicate = seen.has('pmid:' + x.pmid) || (x.doi && seen.has('doi:' + x.doi.toLowerCase()));
+			if (duplicate && !entry.row.matches('.added, :focus-within') && !entry.row.querySelector('.saved, [aria-busy=true], .insert-now:disabled')) entry.row.remove();
+		}
+		const n = papers.filter(function (p) { return p.row.isConnected; }).length;
+		pm.count(n);
+		if (!n) {
+			if (pm.picker) pm.picker.remove();
+			pm.list.replaceChildren(node('li', 'muted empty', 'No other papers in PubMed'));
+		} else if (!pm.picker) {
+			pm.picker = hooks.saveToPicker();
+			pm.sec.insertBefore(pm.picker, pm.list);
 		}
 	}
 
