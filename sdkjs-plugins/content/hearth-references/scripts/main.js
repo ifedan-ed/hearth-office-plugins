@@ -16,6 +16,7 @@
 	let panel = null;      // the side panel's handle (HearthPanel), while open
 	let wanted = 'cite';
 	let busy = Promise.resolve();
+	let writing = 0;
 	let odt = false;
 
 	function say(name, data) {
@@ -23,16 +24,23 @@
 	}
 
 	// serial runs document changes one after another.
-	function serial(fn) {
+	function serial(fn, changesDocument) {
+		// The panel can close while the formatter is still working.
+		// The host waits on this background frame, which lives until
+		// all queued writes have finished or the add-in is removed.
+		const frame = changesDocument && window.frameElement;
+		if (frame && ++writing === 1) frame.setAttribute('data-hearth-writing', '');
 		busy = busy.then(fn, fn).catch(function (e) {
 			console.error('References:', e);
 			say('onProblem', String(e && e.message || e));
+		}).finally(function () {
+			if (frame && --writing === 0) frame.removeAttribute('data-hearth-writing');
 		});
 		return busy;
 	}
 
-	async function documentCitations() {
-		const all = await R.doc.fields();
+	async function documentCitations(snapshot) {
+		const all = snapshot || await R.doc.fields();
 		const out = [];
 		for (const f of all) {
 			if (f.kind === 'bibliography') {
@@ -80,14 +88,22 @@
 	function writeCitation(change, done) {
 		const owner = panel;
 		serial(async function () {
+			let expected;
 			try {
-				await change();
+				expected = await change();
 			} catch (e) {
 				if (panel === owner) say('onWriteFailed', String(e && e.message || e));
 				return;
 			}
+			let result;
 			try {
-				await R.citations.refresh();
+				result = await R.citations.refresh(expected);
+				if (result.refused) {
+					if (panel === owner) say('onWriteFailed', done === 'inserted'
+						? 'Place the cursor in editable text and try inserting again.'
+						: 'The citation did not change. Check that the field is still editable.');
+					return;
+				}
 			} catch (e) {
 				if (panel === owner) say('onUnformatted', String(e && e.message || e));
 				say('onDocument', await documentCitations());
@@ -97,10 +113,20 @@
 			try {
 				await R.doc.focus();
 			} finally {
-				if (panel === owner) say('onDone', done);
+				// Reuse the list read for the panel to verify the formatter's
+				// final update. A co-editor may have acquired the field lock.
+				const snapshot = await R.doc.fields();
+				const target = result.updated;
+				const written = !target || snapshot.some(function (f) {
+					return f.id === target.id && f.value === target.value;
+				});
+				if (panel === owner) {
+					if (written) say('onDone', done);
+					else say('onUnformatted', 'The field may be in use.');
+				}
+				say('onDocument', await documentCitations(snapshot));
 			}
-			say('onDocument', await documentCitations());
-		});
+		}, true);
 	}
 
 	function openPanel(mode) {
@@ -121,7 +147,7 @@
 						const all = await R.doc.fields();
 						const f = all.find(function (y) { return y.id === x.id; });
 						if (!f || f.kind !== 'citation') throw new Error('This citation is no longer in the document.');
-						await R.citations.editCitation(f.id, f.value, x.items);
+						return R.citations.editCitation(f.id, f.value, x.items);
 					}, 'edited');
 				},
 				onSelect: function (id) { serial(function () { return R.doc.select(id); }); },
@@ -141,12 +167,12 @@
 						await R.citations.refresh();
 						say('onDone', 'styled');
 						say('onDocument', await documentCitations());
-					});
+					}, true);
 				},
-				onRefresh: function () { serial(refresh); },
+				onRefresh: function () { serial(refresh, true); },
 				// Turning every citation into plain text: offered in the panel,
 				// where the person confirms it.
-				onUnlink: function () { serial(unlink); },
+				onUnlink: function () { serial(unlink, true); },
 			},
 			// Closed (its ✕, Escape): a change already started finishes, as
 			// the person asked for it; nothing more is sent to the panel.
@@ -203,10 +229,10 @@
 				openPanel(what);
 				break;
 			case 'bibliography':
-				serial(bibliography);
+				serial(bibliography, true);
 				break;
 			case 'refresh':
-				serial(refresh);
+				serial(refresh, true);
 				break;
 		}
 	};

@@ -33,7 +33,7 @@
 
 	// refresh formats every citation and bibliography again and writes the
 	// ones that changed. It resolves with { changed, count }.
-	async function refresh() {
+	async function refresh(expected) {
 		const st = await style();
 		const all = await doc().fields();
 		const cites = [];
@@ -46,6 +46,14 @@
 				parsed.push(c);
 			}
 		}
+		// The editor also calls back for a locked selection or a field
+		// removed by another writer. Confirm the change in the snapshot
+		// the formatter already needs. Another citation doesn't count.
+		const target = expected && cites.find(function (field, i) {
+			if (expected.inserted) return parsed[i].citationID === expected.inserted;
+			return field.id === expected.id && field.value === expected.value;
+		});
+		if (expected && !target) return { refused: true };
 		const bibs = all.filter(function (f) { return f.kind === 'bibliography'; });
 		const answer = await bridge().ask('format', {
 			style: st.styleID,
@@ -80,7 +88,9 @@
 			}
 		}
 		await doc().update(updates);
-		return { changed: updates.length, count: parsed.length };
+		const result = { changed: updates.length, count: parsed.length };
+		if (target) result.updated = updates.find(function (u) { return u.id === target.id; });
+		return result;
 	}
 
 	// entryParagraphs gives every bibliography entry its paragraph with
@@ -100,6 +110,7 @@
 	async function insertCitation(items) {
 		const c = F().newCitation(items);
 		await doc().insert(F().citationValue(c), [{ Runs: [{ Text: '[…]' }] }]);
+		return { inserted: c.citationID };
 	}
 
 	// editCitation replaces a citation's items.
@@ -107,7 +118,9 @@
 		const c = F().parseCitation(value);
 		if (!c) throw new Error('This citation could not be read.');
 		F().setItems(c, items);
-		await doc().update([{ id: fieldID, value: F().citationValue(c) }]);
+		const change = { id: fieldID, value: F().citationValue(c) };
+		await doc().update([change]);
+		return change;
 	}
 
 	// insertBibliography adds the bibliography at the cursor, in a

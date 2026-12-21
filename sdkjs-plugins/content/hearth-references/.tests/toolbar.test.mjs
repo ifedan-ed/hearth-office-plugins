@@ -13,11 +13,12 @@ const source = readFileSync(new URL('../scripts/main.js', import.meta.url), 'utf
 // toolbar keeps the cursor on a field, including when a person asks
 // for a new citation beside it. remove simulates a co-editor's change.
 function toolbar() {
-  const calls = [], events = []
+  const calls = [], events = [], writing = []
   let panel, failure, present = true
   const change = kind => async () => {
     calls.push(kind)
     if (failure === 'write') throw new Error('editor busy')
+    return { kind }
   }
   const field = { id: '78', kind: 'citation', content: '(1)', value: 'sample' }
   const doc = {
@@ -26,6 +27,10 @@ function toolbar() {
     current: async () => { calls.push('current'); return present ? field : null },
   }
   const win = {
+    frameElement: {
+      setAttribute: name => writing.push('start ' + name),
+      removeAttribute: name => writing.push('end ' + name),
+    },
     Asc: { plugin: { info: { options: {} } } },
     HearthRefs: {
       doc,
@@ -34,8 +39,10 @@ function toolbar() {
         style: async () => ({ styleID: 'vancouver' }),
         insertCitation: change('insert'),
         editCitation: change('edit'),
-        refresh: async () => {
+        refresh: async (target) => {
           calls.push('refresh')
+          if (failure === 'locked' && target) return { refused: true }
+          if (failure === 'locked-format') return { updated: { id: field.id, value: 'new field' } }
           if (failure === 'format') throw new Error('unavailable')
           return { changed: 1 }
         },
@@ -51,7 +58,7 @@ function toolbar() {
   }
   new Function('window', source)(win)
   return {
-    calls, events,
+    calls, events, writing,
     async press(key) {
       win.Asc.plugin.event_onToolbarMenuClick('hearth_refs_' + key)
       await setImmediate()
@@ -102,6 +109,26 @@ test('an edit of a citation removed by another writer answers the panel', async 
 })
 
 for (const kind of ['insert', 'edit']) {
+  test(kind + ' keeps the selection when the editor silently refuses the change', async () => {
+    const t = toolbar()
+    await t.press(kind === 'edit' ? 'edit' : 'cite')
+    await t.write(kind, 'locked')
+    assert.equal(t.events.at(-1).name, 'onWriteFailed')
+    assert.match(t.events.at(-1).data, /editable/)
+    assert.equal(t.events.some(e => e.name === 'onDone'), false)
+    assert.equal(t.calls.includes('focus'), false)
+  })
+
+  test(kind + ' keeps the editor alive through formatting and reports an ignored final update', async () => {
+    const t = toolbar()
+    await t.press(kind === 'edit' ? 'edit' : 'cite')
+    await t.write(kind, 'locked-format')
+    assert.deepEqual(t.writing, ['start data-hearth-writing', 'end data-hearth-writing'])
+    assert.equal(t.events.at(-2).name, 'onUnformatted')
+    assert.equal(t.events.at(-1).name, 'onDocument')
+    assert.equal(t.events.some(e => e.name === 'onDone'), false)
+  })
+
   test(kind + ' survives a failed format and Refresh writes no second field', async () => {
     const t = toolbar()
     await t.press(kind === 'edit' ? 'edit' : 'cite')

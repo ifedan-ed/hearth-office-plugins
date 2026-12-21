@@ -15,7 +15,9 @@ co-author who uses Zotero in Word or LibreOffice, and the reverse.
   Choose it again to remove that work. Expand **Page, prefix, suffix**
   for a page number, surrounding text or to omit the author. Then
   choose **Insert N together**.
-- Wait for **Citation inserted** before typing on. If the formatter
+- Wait for **Citation inserted** before typing on. If the field is locked,
+  the panel keeps your selection so you can choose editable text and
+  try again. The editor checks the field before confirming. If the formatter
   was unavailable after the field was saved, use **Citations → Refresh**
   to format it and update numbering. No second insertion is needed.
 - The search options choose the current collection or all libraries,
